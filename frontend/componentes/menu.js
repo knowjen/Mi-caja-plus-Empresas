@@ -10,6 +10,7 @@ const OPCIONES_MENU = [
     {
         titulo: "Empresas",
         enlaces: [
+            { texto: "Productos y servicios", href: "servicios_producto.html" },            
             { texto: "Información de empresa", href: "informacion_empresa.html" },
             { texto: "Cambiar de empresa", href: "dashboard_principal.html" }
         ]
@@ -24,9 +25,7 @@ const OPCIONES_MENU = [
     {
         titulo: "Ventas",
         enlaces: [
-            { texto: "Clientes", href: "clientes.html" },
-            { texto: "Productos y servicios", href: "productos_servicios.html" }
-        ]
+            { texto: "Clientes", href: "clientes.html" }        ]
     }
 ];
 
