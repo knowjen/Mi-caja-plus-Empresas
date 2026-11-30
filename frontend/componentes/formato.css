@@ -171,6 +171,22 @@ aside#menu-lateral {
             }
         }
 
+        /* Opción bloqueada (Compras y Ventas sin empresa seleccionada) */
+        & li.bloqueada > a.enlace-principal {
+            cursor: not-allowed;
+            opacity: 0.45;
+
+            &:hover {
+                background: transparent;
+            }
+        }
+
+        & .aviso-menu {
+            color: var(--ambar-claro);
+            font-size: 12px;
+            margin: 4px 12px 0;
+        }
+
         /* Submenú abierto */
         & li.abierta > ul.submenu {
             margin-top: 4px;
@@ -1158,9 +1174,7 @@ select:disabled {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
-
-
-/* ----------------------- ARTÍCULOS: PIEZAS COMPARTIDAS ----------------------- */
+/* --- ARTÍCULOS: PIEZAS COMPARTIDAS --- */
 
 /* Enlace "volver" (nav con un <a> adentro) */
 .navegacion-retorno > a {
