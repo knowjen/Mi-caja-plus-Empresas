@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Nueva Contraseña</title>
+    <link rel="website icon" href="insumos/simbolo_micajaplus.png">
+    <link rel="stylesheet" href="complementos/login.css">
+</head>
+<body>
+    <header id="cabezote">
+        <figure class="logo">
+            <img src="insumos/simbolo_micajaplus.png" alt="micaja+">
+        </figure>
+
+        <p>Restablecer contraseña</p>
+
+    </header>
+
+    <section id="formulario_crear">
+        <form action="" method="post">
+            <h2 class="titulo-crear">Ingresa la nueva contraseña</h2>
+            <p>Elige una contraseña segura y dificil de la anterior para volver a acceder a tu cuenta</p>
+
+            <label>Introducir contraseña: </label>
+            <div class="input-icono">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640">
+                    <path d="M256 160L256 224L384 224L384 160C384 124.7 355.3 96 320 96C284.7 96 256 124.7 256 160zM192 224L192 160C192 89.3 249.3 32 320 32C390.7 32 448 89.3 448 160L448 224C483.3 224 512 252.7 512 288L512 512C512 547.3 483.3 576 448 576L192 576C156.7 576 128 547.3 128 512L128 288C128 252.7 156.7 224 192 224z"/>
+                </svg>
+
+                <input type="password" id="contrasena" class="restablecer" name="contraseña" placeholder="Ingresa tu nueva contraseña" required>
+                <button type="button" class="ojo-campo" data-objetivo="contrasena" aria-label="Mostrar contraseña">
+                    <img src="insumos/ojo_visible.png" alt="">
+                </button>
+            </div>
+
+            <label>Confirmar contraseña: </label>
+            <div class="input-icono">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640">
+                    <path d="M256 160L256 224L384 224L384 160C384 124.7 355.3 96 320 96C284.7 96 256 124.7 256 160zM192 224L192 160C192 89.3 249.3 32 320 32C390.7 32 448 89.3 448 160L448 224C483.3 224 512 252.7 512 288L512 512C512 547.3 483.3 576 448 576L192 576C156.7 576 128 547.3 128 512L128 288C128 252.7 156.7 224 192 224z"/>
+                </svg>
+            
+                <input type="password" id="confirmar" class="restablecer" name="contraseña" placeholder="Confirmar tu nueva contraseña" required>
+                <button type="button" class="ojo-campo" data-objetivo="confirmar" aria-label="Mostrar contraseña">
+                    <img src="insumos/ojo_visible.png" alt="">
+                </button>
+            </div>
+
+            <button type="submit" class="actualizar">actualizar</button>
+
+        </form>
+    </section>
+
+    <script src="js/form_agw.js"></script>
+</body>
+</html>
