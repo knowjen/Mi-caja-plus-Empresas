@@ -1,8 +1,55 @@
+async function resolverIdClasificacionMiPyME() {
+  const resultado = document.getElementById('clasificacion_mipyme_resultado');
+  const sector = document.getElementById('sector_economico_mipyme');
+  const minimo = document.getElementById('clasificacion_minimo_cop');
+  const maximo = document.getElementById('clasificacion_maximo_cop');
+  const tamano = resultado && resultado.dataset.tamano;
+  if (!tamano || !sector || !minimo || !maximo) {
+    const formularioInformacion = document.getElementById('form-informacion-empresa');
+    const sinValores = sector && !sector.value && !minimo.value && !maximo.value;
+    if (formularioInformacion && sinValores) {
+      return formularioInformacion.dataset.clasificacionCargada === 'false'
+        ? (formularioInformacion.dataset.idClasificacion || null)
+        : null;
+    }
+    throw new Error('Completa y valida la clasificación MiPyME antes de guardar.');
+  }
+
+  const normalizarTamano = (value) => {
+    const text = String(value).trim().toLocaleLowerCase('es')
+      .normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    if (text.includes('micro')) return 'micro';
+    if (text.includes('pequena')) return 'pequena';
+    if (text.includes('mediana')) return 'mediana';
+    if (text.includes('grande')) return 'grande';
+    return text;
+  };
+  const tamanoNormalizado = normalizarTamano(tamano);
+  if (tamanoNormalizado === 'grande') return null;
+
+  const ingresoMinimo = Number(minimo.value.replace(/\./g, ''));
+  const ingresoMaximo = Number(maximo.value.replace(/\./g, ''));
+  if (!Number.isSafeInteger(ingresoMinimo) || !Number.isSafeInteger(ingresoMaximo)) {
+    throw new Error('Ingresa un rango de ingresos válido para calcular MiPyME.');
+  }
+
+  const calcular = (ingreso) => window.MiCajaApi.request(
+    'empresas',
+    '/mipyme/calcular-clasificacion',
+    { method: 'POST', body: { actividad: sector.value, ingreso_anual: ingreso } }
+  );
+  const [clasificacionMinima, clasificacionMaxima] = await Promise.all([
+    calcular(ingresoMinimo),
+    calcular(ingresoMaximo)
+  ]);
+  if (clasificacionMinima.id_clasificacion !== clasificacionMaxima.id_clasificacion ||
+      normalizarTamano(clasificacionMinima.tamano) !== tamanoNormalizado) {
+    throw new Error('El rango de ingresos no coincide con una sola clasificación MiPyME registrada.');
+  }
+  return clasificacionMinima.id_clasificacion;
+}
+
 document.addEventListener("DOMContentLoaded", function () {
-
-  /* ⚠️ CONFIGURACIÓN DE RUTA DE TU BACKEND */
-
-  const API_URL_EMPRESAS = 'http://localhost:3000/api/empresas';
 
   /* 2. VALIDAR DÍGITO DE VERIFICACIÓN DEL NIT */
 
@@ -232,64 +279,110 @@ document.addEventListener("DOMContentLoaded", function () {
     calcularClasificacionMiPyME();
   }
 
-  const inputTotalDebitos = document.getElementById('total_debitos');
-  const inputTotalCreditos = document.getElementById('total_creditos');
-  const inputImagenBalance = document.getElementById('imagen_balance_general');
-  const textoImagenBalance = document.getElementById('texto-imagen-balance');
   const mensajeErrorSaldos = document.getElementById('mensaje-error-saldos');
   const formularioHistorico = document.getElementById('form-historico-empresa');
+  const listaDetallesSaldo = document.getElementById('detalles-saldos-iniciales');
+  const botonAgregarDetalleSaldo = document.getElementById('agregar-detalle-saldo');
+  let subcuentasActivas = [];
 
   function validarSaldosIniciales(mostrarError) {
-    if (!formularioHistorico || !inputTotalDebitos || !inputTotalCreditos || !inputImagenBalance || !mensajeErrorSaldos) return true;
+    if (!formularioHistorico || !listaDetallesSaldo || !mensajeErrorSaldos) return true;
 
-    const archivoImagen = inputImagenBalance.files && inputImagenBalance.files[0];
-    const hayDebitos = inputTotalDebitos.value !== '';
-    const hayCreditos = inputTotalCreditos.value !== '';
-    const ingresoManualCompleto = hayDebitos && hayCreditos;
     let mensaje = '';
-
-    if (archivoImagen && archivoImagen.type && !['image/png', 'image/jpeg', 'image/webp'].includes(archivoImagen.type)) {
-      mensaje = 'El archivo debe ser una imagen PNG, JPG o WEBP.';
-    } else if (!archivoImagen && !ingresoManualCompleto) {
-      mensaje = 'Adjunta una imagen del balance general o completa los totales de débitos y créditos.';
+    const filas = Array.from(listaDetallesSaldo.querySelectorAll('.detalle-saldo-inicial'));
+    if (subcuentasActivas.length === 0) {
+      mensaje = 'No hay subcuentas PUC activas en la base de datos. No se puede registrar un balance histórico todavía.';
+    } else if (filas.length === 0) {
+      mensaje = 'Agrega al menos una línea contable.';
+    } else {
+      let totalDebitos = 0;
+      let totalCreditos = 0;
+      for (const fila of filas) {
+        const subcuenta = fila.querySelector('[data-campo="subcuenta"]').value;
+        const debito = Number(fila.querySelector('[data-campo="debito"]').value || 0);
+        const credito = Number(fila.querySelector('[data-campo="credito"]').value || 0);
+        if (!subcuenta || !Number.isFinite(debito) || !Number.isFinite(credito) || debito < 0 || credito < 0) {
+          mensaje = 'Completa una subcuenta activa y montos válidos en cada línea.';
+          break;
+        }
+        const debitoCentavos = Math.round(debito * 100);
+        const creditoCentavos = Math.round(credito * 100);
+        if ((debitoCentavos === 0 && creditoCentavos === 0) ||
+            (debitoCentavos > 0 && creditoCentavos > 0)) {
+          mensaje = 'Cada línea debe tener débito o crédito, pero no ambos.';
+          break;
+        }
+        totalDebitos += debitoCentavos;
+        totalCreditos += creditoCentavos;
+      }
+      if (!mensaje && totalDebitos !== totalCreditos) {
+        mensaje = 'El balance debe estar cuadrado: la suma de débitos debe ser igual a la suma de créditos.';
+      }
     }
 
-    const mostrar = Boolean(mensaje) && (mostrarError || hayDebitos || hayCreditos || Boolean(archivoImagen));
-    mensajeErrorSaldos.textContent = mostrar ? mensaje : '';
-    mensajeErrorSaldos.hidden = !mostrar;
-    inputTotalDebitos.setCustomValidity(!archivoImagen && hayCreditos && !hayDebitos ? 'Ingresa el total de débitos o adjunta una imagen.' : '');
-    inputTotalCreditos.setCustomValidity(!archivoImagen && hayDebitos && !hayCreditos ? 'Ingresa el total de créditos o adjunta una imagen.' : '');
-    return !mensaje;
+    const camposConDatos = filas.some(fila =>
+      fila.querySelector('[data-campo="subcuenta"]').value ||
+      fila.querySelector('[data-campo="debito"]').value ||
+      fila.querySelector('[data-campo="credito"]').value
+    );
+    mensajeErrorSaldos.textContent = mensaje;
+    mensajeErrorSaldos.hidden = !mensaje || (!mostrarError && !camposConDatos);
+    return mensaje === '';
   }
 
-  if (formularioHistorico && inputTotalDebitos && inputTotalCreditos && inputImagenBalance && textoImagenBalance) {
-    [inputTotalDebitos, inputTotalCreditos].forEach(input => {
-      input.addEventListener('input', () => validarSaldosIniciales(false));
+  function agregarFilaDetalleSaldo(detalle) {
+    if (!listaDetallesSaldo) return;
+    const fila = document.createElement('fieldset');
+    fila.className = 'detalle-saldo-inicial';
+    fila.innerHTML = `
+      <legend>Línea contable</legend>
+      <label>Subcuenta PUC
+        <select data-campo="subcuenta" required>
+          <option value="">Selecciona una subcuenta...</option>
+        </select>
+      </label>
+      <label>Débito (COP)
+        <input data-campo="debito" type="number" min="0" step="0.01" value="${detalle ? detalle.debito : ''}" required>
+      </label>
+      <label>Crédito (COP)
+        <input data-campo="credito" type="number" min="0" step="0.01" value="${detalle ? detalle.credito : ''}" required>
+      </label>
+      <button type="button" class="eliminar-detalle-saldo">Quitar línea</button>`;
+    const selectSubcuenta = fila.querySelector('[data-campo="subcuenta"]');
+    subcuentasActivas.forEach(subcuenta => {
+      const option = document.createElement('option');
+      option.value = subcuenta.subcuenta;
+      option.textContent = `${subcuenta.subcuenta} — ${subcuenta.descrip_subc || ''}`;
+      selectSubcuenta.appendChild(option);
     });
-
-    inputImagenBalance.addEventListener('change', function () {
-      const archivoImagen = this.files && this.files[0];
-      textoImagenBalance.textContent = archivoImagen
-        ? `Imagen seleccionada: ${archivoImagen.name}`
-        : 'Haz clic aquí para seleccionar una imagen (PNG, JPG o WEBP)';
+    selectSubcuenta.value = detalle ? detalle.subcuenta : '';
+    fila.querySelector('.eliminar-detalle-saldo').addEventListener('click', function () {
+      fila.remove();
       validarSaldosIniciales(false);
     });
+    fila.addEventListener('input', () => validarSaldosIniciales(false));
+    fila.addEventListener('change', () => validarSaldosIniciales(false));
+    listaDetallesSaldo.appendChild(fila);
   }
 
-  function leerArchivoComoDataUrl(archivo) {
-    return new Promise((resolve, reject) => {
-      const lector = new FileReader();
-      lector.onload = () => {
-        if (typeof lector.result === 'string') {
-          resolve(lector.result);
-        } else {
-          reject(new Error('No se pudo leer el archivo seleccionado.'));
-        }
-      };
-      lector.onerror = () => reject(lector.error || new Error('No se pudo leer el archivo seleccionado.'));
-      lector.readAsDataURL(archivo);
-    });
+  if (formularioHistorico && listaDetallesSaldo && botonAgregarDetalleSaldo) {
+    botonAgregarDetalleSaldo.addEventListener('click', () => agregarFilaDetalleSaldo());
+    agregarFilaDetalleSaldo();
+    window.MiCajaApi.request('saldos', '/saldos-iniciales/subcuentas')
+      .then(subcuentas => {
+        subcuentasActivas = Array.isArray(subcuentas) ? subcuentas : [];
+        listaDetallesSaldo.replaceChildren();
+        agregarFilaDetalleSaldo();
+        validarSaldosIniciales(subcuentasActivas.length === 0);
+      })
+      .catch(error => {
+        subcuentasActivas = [];
+        mensajeErrorSaldos.textContent = error.message || 'No se pudieron cargar las subcuentas PUC.';
+        mensajeErrorSaldos.hidden = false;
+        console.error('No se pudieron cargar las subcuentas PUC:', error);
+      });
   }
+
   /* 4. LISTAR EMPRESAS DESDE EL BACKEND (PANEL) */
 const contenedorEmpresas = document.getElementById('contenedor-empresas');
   const buscadorEmpresas = document.getElementById('buscador-empresas');
@@ -334,24 +427,47 @@ const contenedorEmpresas = document.getElementById('contenedor-empresas');
       const iniciales = nombre.trim().substring(0, 2).toUpperCase();
       const colorFondo = coloresAvatar[index % coloresAvatar.length];
 
-      const tarjeta = document.createElement('div');
+      const tarjeta = document.createElement('article');
       tarjeta.id = `role__tarjetas__tarjeta-empresa-item__${index}`;
-      tarjeta.innerHTML = `
-        <div id="info-empresa-${index}">
-          <div id="avatar-empresa-${index}" style="background-color: ${colorFondo};">${iniciales}</div>
-          <div>
-            <h3 id="nombre-empresa-${index}">${nombre} <span class="etiqueta-obligacion ${claseEstado}">${textoEstado}</span></h3>
-            <p id="detalles-empresa-${index}">NIT ${nit}${dv} • ${ciudad}</p>
-          </div>
-        </div>
-        <div id="icono-flecha-${index}">&rsaquo;</div>
-      `;
+      tarjeta.tabIndex = 0;
+      tarjeta.setAttribute('role', 'link');
+      tarjeta.setAttribute('aria-label', `Abrir empresa ${nombre}`);
+      const info = document.createElement('div');
+      info.id = `info-empresa-${index}`;
+      const avatar = document.createElement('div');
+      avatar.id = `avatar-empresa-${index}`;
+      avatar.style.backgroundColor = colorFondo;
+      avatar.textContent = iniciales;
+      const companyData = document.createElement('div');
+      const heading = document.createElement('h3');
+      heading.id = `nombre-empresa-${index}`;
+      heading.append(document.createTextNode(`${nombre} `));
+      const stateBadge = document.createElement('span');
+      stateBadge.className = `etiqueta-obligacion ${claseEstado}`;
+      stateBadge.textContent = textoEstado;
+      heading.appendChild(stateBadge);
+      const details = document.createElement('p');
+      details.id = `detalles-empresa-${index}`;
+      details.textContent = `NIT ${nit}${dv} • ${ciudad}`;
+      companyData.append(heading, details);
+      info.append(avatar, companyData);
+      const arrow = document.createElement('div');
+      arrow.id = `icono-flecha-${index}`;
+      arrow.textContent = '›';
+      tarjeta.append(info, arrow);
 
-      tarjeta.addEventListener('click', () => {
-        const identificador = emp.id || emp.nit || emp.numero_identificacion;
+      function abrirEmpresa() {
+        const identificador = emp.nit || emp.id || emp.numero_identificacion;
         if (identificador) {
           sessionStorage.setItem('id_empresa_activa', identificador);
           window.location.href = `dashboard_empresa.html?id=${encodeURIComponent(identificador)}`;
+        }
+      }
+      tarjeta.addEventListener('click', abrirEmpresa);
+      tarjeta.addEventListener('keydown', function (event) {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          abrirEmpresa();
         }
       });
 
@@ -363,18 +479,16 @@ const contenedorEmpresas = document.getElementById('contenedor-empresas');
     if (!contenedorEmpresas) return;
 
     try {
-      const respuesta = await fetch(API_URL_EMPRESAS);
-      if (!respuesta.ok) throw new Error('Error al consultar el servidor');
-
-      const datos = await respuesta.json();
+      const datos = await window.MiCajaApi.request('empresas', '/empresas?limit=100');
       listaEmpresasGlobal = Array.isArray(datos) ? datos : (datos.data || datos.empresas || []);
       renderizarTarjetas(listaEmpresasGlobal);
     } catch (error) {
       console.error('Error cargando empresas:', error);
-      contenedorEmpresas.innerHTML = `
-        <div id="role__tarjetas__error-lista-empresas" style="text-align: center; color: #b91c1c; padding: 2rem;">
-          No se pudo conectar con el servidor para cargar las empresas. Verifica que el backend esté encendido.
-        </div>`;
+      const errorMessage = document.createElement('div');
+      errorMessage.id = 'role__tarjetas__error-lista-empresas';
+      errorMessage.style.cssText = 'text-align:center;color:#b91c1c;padding:2rem;';
+      errorMessage.textContent = error.message || 'No se pudo conectar con el servidor para cargar las empresas.';
+      contenedorEmpresas.replaceChildren(errorMessage);
     }
   }
 
@@ -394,7 +508,7 @@ const contenedorEmpresas = document.getElementById('contenedor-empresas');
     }
   }
   /* 5. ENVIAR NUEVA EMPRESA AL BACKEND (POST) */
-const formularioEmpresa = document.querySelector('form');
+const formularioEmpresa = document.querySelector('#form-nueva-empresa, #form-historico-empresa');
   if (formularioEmpresa && !document.getElementById('form-informacion-empresa')) {
     formularioEmpresa.addEventListener('submit', async function (e) {
       e.preventDefault();
@@ -411,26 +525,37 @@ const formularioEmpresa = document.querySelector('form');
       }
 
       try {
-        const archivoImagenBalance = inputImagenBalance && inputImagenBalance.files
-          ? inputImagenBalance.files[0]
-          : null;
-        const valorMinimoMiPyME = inputRangoMinimoMiPyME && inputRangoMinimoMiPyME.value !== ''
-          ? Number(inputRangoMinimoMiPyME.value.replace(/\./g, ''))
-          : null;
-        const valorMaximoMiPyME = inputRangoMaximoMiPyME && inputRangoMaximoMiPyME.value !== ''
-          ? Number(inputRangoMaximoMiPyME.value.replace(/\./g, ''))
-          : null;
+        const submitButton = formularioActual.querySelector('[type="submit"]');
+        if (submitButton) submitButton.disabled = true;
         const fechaApertura = document.getElementById('fecha_inicio_fiscal')?.value || null;
+        const esHistorica = formularioActual === formularioHistorico;
+        const nit = document.getElementById('numero_identificacion')?.value.trim() || '';
+        const idClasificacion = await resolverIdClasificacionMiPyME();
+        const lineasSaldo = esHistorica
+          ? Array.from(listaDetallesSaldo.querySelectorAll('.detalle-saldo-inicial')).map((fila, index) => ({
+            id_detalle: `D${index + 1}`,
+            subcuenta: fila.querySelector('[data-campo="subcuenta"]').value,
+            debito: Number(fila.querySelector('[data-campo="debito"]').value),
+            credito: Number(fila.querySelector('[data-campo="credito"]').value)
+          }))
+          : [];
+        const pendingKey = `registro_empresa_pendiente_${nit}`;
+        let pending = null;
+        try {
+          pending = esHistorica ? JSON.parse(sessionStorage.getItem(pendingKey) || 'null') : null;
+        } catch {
+          pending = null;
+        }
+        if (pending && pending.empresaCreada && pending.nit !== nit) {
+          pending = null;
+        }
 
         const datosNuevaEmpresa = {
-          activo: document.getElementById('activo')
-            ? document.getElementById('activo').value === 'true'
-            : true,
           razon_social: document.getElementById('razon_social')?.value || '',
           nombre_comercial: document.getElementById('nombre_comercial')?.value || '',
           tipo_identificacion: document.getElementById('tipo_identificacion')?.value || 'NIT',
           pais: document.getElementById('pais')?.value || 'Colombia',
-          numero_identificacion: document.getElementById('numero_identificacion')?.value || '',
+          numero_identificacion: nit,
           dv: document.getElementById('dv')?.value || '',
           departamento: document.getElementById('departamento')?.value || '',
           ciudad: document.getElementById('ciudad')?.value || '',
@@ -438,35 +563,65 @@ const formularioEmpresa = document.querySelector('form');
           telefono: document.getElementById('telefono')?.value || '',
           correo_electronico: document.getElementById('correo_electronico')?.value || '',
           fecha_inicio_fiscal: fechaApertura,
-          fecha_apertura: fechaApertura,
+          modo_inicializacion: esHistorica ? 'CON_SALDOS' : 'EN_BLANCO',
           codigo_actividad_economica: document.getElementById('codigo_actividad_economica')?.value || '',
           regimen_fiscal: document.getElementById('regimen_fiscal')?.value || '',
           sector_economico_mipyme: selectSectorMiPyME?.value || '',
           clasificacion_mipyme: inputResultadoMiPyME?.dataset.tamano || '',
-          clasificacion_minimo_cop: valorMinimoMiPyME,
-          clasificacion_maximo_cop: valorMaximoMiPyME,
-          total_debitos: inputTotalDebitos && inputTotalDebitos.value !== '' ? Number(inputTotalDebitos.value) : null,
-          total_creditos: inputTotalCreditos && inputTotalCreditos.value !== '' ? Number(inputTotalCreditos.value) : null,
-          imagen_balance_general: archivoImagenBalance ? await leerArchivoComoDataUrl(archivoImagenBalance) : null,
+          id_clasificacion: idClasificacion,
           nombre_representante: document.getElementById('nombre_representante')?.value || '',
           documento_representante: document.getElementById('documento_representante')?.value || ''
         };
 
-        const respuesta = await fetch(API_URL_EMPRESAS, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(datosNuevaEmpresa)
-        });
-
-        if (respuesta.ok) {
-          window.location.href = 'dashboard_principal.html';
-        } else {
-          const errorInfo = await respuesta.json().catch(() => ({}));
-          alert('No se pudo guardar la empresa: ' + (errorInfo.message || 'Error en el servidor'));
+        if (!pending || !pending.empresaCreada) {
+          await window.MiCajaApi.request('empresas', '/empresas', {
+            method: 'POST',
+            body: datosNuevaEmpresa
+          });
+          pending = {
+            empresaCreada: true,
+            saldoCreado: false,
+            nit,
+            idSaldo: `SI${Date.now().toString(36).slice(-7).toUpperCase()}`,
+            fechaApertura,
+            detalles: lineasSaldo
+          };
+          if (esHistorica) sessionStorage.setItem(pendingKey, JSON.stringify(pending));
+        } else if (esHistorica && !pending.saldoCreado) {
+          pending.fechaApertura = fechaApertura;
+          pending.detalles = lineasSaldo;
         }
+
+        sessionStorage.setItem('id_empresa_activa', nit);
+        if (esHistorica) {
+          if (!pending.saldoCreado) {
+            await window.MiCajaApi.request('saldos', '/saldos-iniciales', {
+              method: 'POST',
+              companyNit: nit,
+              body: {
+                id_saldo_inicial: pending.idSaldo,
+                nit,
+                fecha_apertura: pending.fechaApertura,
+                detalles: pending.detalles
+              }
+            });
+            pending.saldoCreado = true;
+            sessionStorage.setItem(pendingKey, JSON.stringify(pending));
+          }
+          await window.MiCajaApi.request(
+            'saldos',
+            `/saldos-iniciales/${encodeURIComponent(pending.idSaldo)}/consolidar`,
+            { method: 'POST', companyNit: nit }
+          );
+          sessionStorage.removeItem(pendingKey);
+        }
+        window.location.href = 'dashboard_principal.html';
       } catch (error) {
         console.error('Error al enviar formulario:', error);
-        alert('Error de conexión con el servidor al intentar crear la empresa.');
+        alert(error.message || 'No se pudo guardar la empresa.');
+      } finally {
+        const submitButton = formularioActual.querySelector('[type="submit"]');
+        if (submitButton) submitButton.disabled = false;
       }
     });
   }
@@ -613,7 +768,9 @@ document.addEventListener("DOMContentLoaded", function () {
     // Bloquea o desbloquea todos los campos
     function bloquearCampos(bloquear) {
         campos.forEach(function (campo) {
-            if (campo.tagName === "SELECT" || campo.type === "file") {
+            if (campo.dataset.soloLectura === "true") {
+                campo.disabled = true;
+            } else if (campo.tagName === "SELECT" || campo.type === "file") {
                 campo.disabled = bloquear;
             } else if (campo.dataset.calculado === "true") {
                 campo.readOnly = true;
@@ -642,11 +799,95 @@ document.addEventListener("DOMContentLoaded", function () {
         botonCancelar.hidden = true;
     }
 
-    // Al cargar, todo bloqueado
+    // Al cargar, todo bloqueado y sincronizado con la empresa activa
     bloquearCampos(true);
+    botonEditar.disabled = true;
+    const nitEmpresa = window.MiCajaApi.getActiveNit();
+    if (!nitEmpresa) {
+        nota.textContent = 'Selecciona una empresa antes de consultar su información.';
+    } else {
+        window.MiCajaApi.request('empresas', `/empresas/${encodeURIComponent(nitEmpresa)}`, {
+            companyNit: nitEmpresa
+        }).then(function (empresa) {
+            const camposEmpresa = {
+                razon_social: empresa.razon_social,
+                nombre_comercial: empresa.nombre_comercial,
+                numero_identificacion: empresa.nit,
+                dv: empresa.digito_verificacion,
+                pais: empresa.pais,
+                departamento: empresa.departamento,
+                ciudad: empresa.ciudad,
+                direccion: empresa.direccion,
+                telefono: empresa.telefono,
+                correo_electronico: empresa.email,
+                codigo_actividad_economica: empresa.codigo_actividad_economica,
+                regimen_fiscal: empresa.regimen_fiscal_tributario,
+                fecha_inicio_fiscal: empresa.fecha_inicio_fiscal,
+                nombre_representante: empresa.representante_legal,
+                documento_representante: empresa.numero_identificacion_representante
+            };
+            Object.entries(camposEmpresa).forEach(function ([id, value]) {
+                const campo = document.getElementById(id);
+                if (campo && value !== null && value !== undefined) campo.value = String(value);
+            });
+            document.querySelector("#tarjeta-info-principal h2").textContent = empresa.razon_social;
+            document.querySelector("#tarjeta-info-principal .insignia-empresa span").textContent =
+                empresa.sigla || empresa.nombre_comercial.slice(0, 2).toUpperCase();
+            const estado = document.getElementById('activo');
+            if (estado) estado.value = empresa.estado === 'ACTIVO' ? 'true' : 'false';
+            formulario.dataset.idClasificacion = empresa.id_clasificacion || '';
+            formulario.dataset.clasificacionCargada = 'false';
+            const sectorMiPyME = document.getElementById('sector_economico_mipyme');
+            const minimoMiPyME = document.getElementById('clasificacion_minimo_cop');
+            const maximoMiPyME = document.getElementById('clasificacion_maximo_cop');
+            if (empresa.id_clasificacion) {
+                window.MiCajaApi.request(
+                    'empresas',
+                    `/mipyme/${encodeURIComponent(empresa.id_clasificacion)}`
+                ).then(function (clasificacion) {
+                    sectorMiPyME.value = clasificacion.actividad;
+                    const formatoIngreso = new Intl.NumberFormat('es-CO', { maximumFractionDigits: 0 });
+                    minimoMiPyME.value = formatoIngreso.format(Number(clasificacion.ingreso_min));
+                    maximoMiPyME.value = formatoIngreso.format(Number(clasificacion.ingreso_max));
+                    sectorMiPyME.dispatchEvent(new Event('change', { bubbles: true }));
+                    minimoMiPyME.dispatchEvent(new Event('input', { bubbles: true }));
+                    maximoMiPyME.dispatchEvent(new Event('input', { bubbles: true }));
+                    formulario.dataset.clasificacionCargada = 'true';
+                }).catch(function (error) {
+                    nota.textContent = error.message || 'No se pudo cargar la clasificación MiPyME.';
+                }).finally(function () {
+                    botonEditar.disabled = false;
+                });
+            } else {
+                sectorMiPyME.value = '';
+                minimoMiPyME.value = '';
+                maximoMiPyME.value = '';
+                document.getElementById('clasificacion_mipyme_resultado').value = 'Sin clasificación asociada';
+                document.getElementById('badge-tamano-mipyme').textContent = 'Sin clasificación';
+                formulario.dataset.clasificacionCargada = 'true';
+                botonEditar.disabled = false;
+            }
+            window.MiCajaApi.request(
+                'saldos',
+                `/saldos-iniciales/empresa/${encodeURIComponent(nitEmpresa)}`,
+                { companyNit: nitEmpresa }
+            ).then(function (saldo) {
+                document.getElementById('total_debitos').value = saldo.total_debitos;
+                document.getElementById('total_creditos').value = saldo.total_creditos;
+                document.getElementById('estado-saldo-inicial').textContent =
+                    `Saldo ${saldo.estado.toLowerCase()} con ${saldo.detalles.length} líneas contables.`;
+            }).catch(function (error) {
+                document.getElementById('estado-saldo-inicial').textContent =
+                    error.status === 404 ? 'La empresa no tiene un saldo inicial registrado.' :
+                        (error.message || 'No se pudo consultar el saldo inicial.');
+            });
+        }).catch(function (error) {
+            nota.textContent = error.message || 'No se pudo cargar la información de la empresa.';
+        });
+    }
 
     // El botón es type="submit": se intercepta para que no recargue ni cambie de página
-    formulario.addEventListener("submit", function (evento) {
+    formulario.addEventListener("submit", async function (evento) {
         evento.preventDefault();
 
         // Primer clic: pasa a modo edición
@@ -658,15 +899,48 @@ document.addEventListener("DOMContentLoaded", function () {
         // Segundo clic: valida y guarda
         if (!formulario.reportValidity()) return;
 
-        // Actualiza el nombre de la tarjeta superior
-        document.querySelector("#tarjeta-info-principal h2").textContent =
-            document.getElementById("razon_social").value;
-
-        terminarEdicion();
-        nota.textContent = "Cambios guardados.";
-        setTimeout(function () { nota.textContent = textoNota; }, 3000);
-
-        // Aquí iría el envío al servidor (fetch) cuando exista el backend
+        botonEditar.disabled = true;
+        let idClasificacion;
+        try {
+            idClasificacion = await resolverIdClasificacionMiPyME();
+        } catch (error) {
+            nota.textContent = error.message || 'No se pudo validar la clasificación MiPyME.';
+            botonEditar.disabled = false;
+            return;
+        }
+        const datos = {
+            razon_social: document.getElementById('razon_social').value,
+            nombre_comercial: document.getElementById('nombre_comercial').value,
+            pais: document.getElementById('pais').value,
+            departamento: document.getElementById('departamento').value,
+            ciudad: document.getElementById('ciudad').value,
+            direccion: document.getElementById('direccion').value,
+            telefono: document.getElementById('telefono').value,
+            email: document.getElementById('correo_electronico').value,
+            codigo_actividad_economica: document.getElementById('codigo_actividad_economica').value,
+            regimen_fiscal_tributario: document.getElementById('regimen_fiscal').value,
+            fecha_inicio_fiscal: document.getElementById('fecha_inicio_fiscal').value || null,
+            representante_legal: document.getElementById('nombre_representante').value,
+            numero_identificacion_representante: document.getElementById('documento_representante').value,
+            id_clasificacion: idClasificacion
+        };
+        try {
+            const empresa = await window.MiCajaApi.request(
+                'empresas',
+                `/empresas/${encodeURIComponent(nitEmpresa)}`,
+                { method: 'PUT', companyNit: nitEmpresa, body: datos }
+            );
+            formulario.dataset.idClasificacion = empresa.id_clasificacion || '';
+            formulario.dataset.clasificacionCargada = 'true';
+            document.querySelector("#tarjeta-info-principal h2").textContent = empresa.razon_social;
+            terminarEdicion();
+            nota.textContent = "Cambios guardados.";
+            setTimeout(function () { nota.textContent = textoNota; }, 3000);
+        } catch (error) {
+            nota.textContent = error.message || "No se pudieron guardar los cambios.";
+        } finally {
+            botonEditar.disabled = false;
+        }
     });
 
     // Cancelar: restaura lo que había antes de editar
@@ -694,595 +968,9 @@ document.addEventListener("DOMContentLoaded", function () {
         const tipoIdentificacion = document.getElementById("tipo_identificacion");
         if (tipoIdentificacion) tipoIdentificacion.dispatchEvent(new Event("change", { bubbles: true }));
 
-        if (textoImagenBalance) {
-            textoImagenBalance.textContent = "Haz clic aquí para seleccionar una imagen (PNG, JPG o WEBP)";
-        }
         terminarEdicion();
         nota.textContent = textoNota;
     });
 
-    /* ----------------------- ARTICULOS ----------------------- */
 
-    (() => {
-    'use strict';
-
-    const ARTICULOS_DEMO = [
-        {
-            id: 'pos-104',
-            codigo: 'POS-104',
-            nombre: 'Impresora térmica POS',
-            descripcion: 'Impresora térmica de 80 mm con conexión USB y Ethernet.',
-            tipo: 'Producto',
-            subcuenta: '143505',
-            costo: 495000,
-            precio: 680000,
-            aplicaDescuento: true,
-            descuento: 5,
-            total: 646000,
-            estado: 'Activo'
-        },
-        {
-            id: 'lec-220',
-            codigo: 'LEC-220',
-            nombre: 'Lector de código de barras',
-            descripcion: 'Lector de código de barras para punto de venta.',
-            tipo: 'Producto',
-            subcuenta: '143505',
-            costo: 220000,
-            precio: 315000,
-            aplicaDescuento: false,
-            descuento: 0,
-            total: 315000,
-            estado: 'Activo'
-        },
-        {
-            id: 'ser-015',
-            codigo: 'SER-015',
-            nombre: 'Instalación y configuración',
-            descripcion: 'Instalación y configuración inicial del equipo.',
-            tipo: 'Servicio',
-            subcuenta: '513550',
-            costo: 90000,
-            precio: 180000,
-            aplicaDescuento: false,
-            descuento: 0,
-            total: 180000,
-            estado: 'Activo'
-        },
-        {
-            id: 'ins-080',
-            codigo: 'INS-080',
-            nombre: 'Rollo térmico 80 mm x 10',
-            descripcion: 'Paquete de diez rollos térmicos de 80 mm.',
-            tipo: 'Producto',
-            subcuenta: '143505',
-            costo: 58000,
-            precio: 92000,
-            aplicaDescuento: false,
-            descuento: 0,
-            total: 92000,
-            estado: 'Inactivo'
-        }
-    ];
-
-    const moneda = new Intl.NumberFormat('es-CO', {
-        maximumFractionDigits: 2
-    });
-
-    function mostrarMensaje(mensaje, tipo) {
-        const elemento = document.getElementById('mensaje-articulos');
-        if (!elemento) {
-            console.error(mensaje);
-            return;
-        }
-
-        elemento.textContent = mensaje;
-        elemento.dataset.tipo = tipo || 'info';
-        elemento.hidden = !mensaje;
-    }
-
-    function obtenerClaveAlmacenamiento() {
-        try {
-            const empresaId = sessionStorage.getItem('id_empresa_activa') || 'sin-empresa';
-            return `articulos_empresa_${empresaId}`;
-        } catch (error) {
-            console.error('No se pudo acceder al almacenamiento de sesión.', error);
-            mostrarMensaje('El navegador no permitió acceder al almacenamiento de artículos.', 'error');
-            return null;
-        }
-    }
-
-    const claveAlmacenamiento = obtenerClaveAlmacenamiento();
-
-    function esArticuloValido(articulo) {
-        return articulo &&
-            typeof articulo.id === 'string' &&
-            typeof articulo.codigo === 'string' &&
-            typeof articulo.nombre === 'string' &&
-            typeof articulo.descripcion === 'string' &&
-            (articulo.tipo === 'Producto' || articulo.tipo === 'Servicio') &&
-            typeof articulo.subcuenta === 'string' &&
-            Number.isFinite(articulo.costo) &&
-            Number.isFinite(articulo.precio) &&
-            typeof articulo.aplicaDescuento === 'boolean' &&
-            Number.isFinite(articulo.descuento) &&
-            Number.isFinite(articulo.total) &&
-            (articulo.estado === 'Activo' || articulo.estado === 'Inactivo');
-    }
-
-    function cargarArticulos() {
-        if (!claveAlmacenamiento) {
-            return null;
-        }
-
-        try {
-            const datos = sessionStorage.getItem(claveAlmacenamiento);
-            if (datos === null) {
-                const articulosIniciales = ARTICULOS_DEMO.map((articulo) => ({ ...articulo }));
-                sessionStorage.setItem(claveAlmacenamiento, JSON.stringify(articulosIniciales));
-                return articulosIniciales;
-            }
-
-            const articulos = JSON.parse(datos);
-            if (!Array.isArray(articulos) || !articulos.every(esArticuloValido)) {
-                throw new Error('Los datos de artículos no tienen un formato válido.');
-            }
-            return articulos;
-        } catch (error) {
-            console.error('No se pudieron cargar los artículos de esta sesión.', error);
-            mostrarMensaje('No se pudieron cargar los artículos. Recarga la página e inténtalo de nuevo.', 'error');
-            return null;
-        }
-    }
-
-    function guardarArticulos(articulos) {
-        if (!claveAlmacenamiento) {
-            return false;
-        }
-
-        try {
-            sessionStorage.setItem(claveAlmacenamiento, JSON.stringify(articulos));
-            return true;
-        } catch (error) {
-            console.error('No se pudieron guardar los artículos de esta sesión.', error);
-            mostrarMensaje('No se pudieron guardar los cambios.', 'error');
-            return false;
-        }
-    }
-
-    function formatearMoneda(valor) {
-        return `$ ${moneda.format(valor)}`;
-    }
-
-    function convertirMonto(valor) {
-        const entrada = String(valor).trim().replace(/\$/g, '').replace(/\s/g, '');
-        if (!entrada) {
-            return null;
-        }
-
-        let normalizado = entrada;
-        if (normalizado.includes(',') && normalizado.includes('.')) {
-            normalizado = normalizado.replace(/\./g, '').replace(',', '.');
-        } else if (normalizado.includes(',')) {
-            normalizado = normalizado.replace(',', '.');
-        } else if (/^\d{1,3}(\.\d{3})+$/.test(normalizado)) {
-            normalizado = normalizado.replace(/\./g, '');
-        }
-
-        if (!/^\d+(\.\d{1,2})?$/.test(normalizado)) {
-            return NaN;
-        }
-
-        const monto = Number(normalizado);
-        return Number.isFinite(monto) ? monto : NaN;
-    }
-
-    function normalizarTexto(texto) {
-        return texto.trim().toLocaleLowerCase('es').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-    }
-
-    function leerOpcionSeleccionada(grupo) {
-        const boton = grupo.querySelector('button[aria-pressed="true"]');
-        return boton ? boton.textContent.trim() : '';
-    }
-
-    function seleccionarOpcion(grupo, valor) {
-        const valorNormalizado = normalizarTexto(valor);
-        grupo.querySelectorAll('button').forEach((boton) => {
-            const seleccionado = normalizarTexto(boton.textContent) === valorNormalizado;
-            boton.setAttribute('aria-pressed', String(seleccionado));
-        });
-    }
-
-    function configurarSelectorOpciones() {
-        document.querySelectorAll('[data-options]').forEach((grupo) => {
-            grupo.addEventListener('click', (evento) => {
-                const boton = evento.target.closest('button');
-                if (!boton || !grupo.contains(boton)) {
-                    return;
-                }
-
-                grupo.querySelectorAll('button').forEach((opcion) => {
-                    opcion.setAttribute('aria-pressed', String(opcion === boton));
-                });
-
-                if (grupo.id === 'opciones-descuento-articulo') {
-                    actualizarCampoDescuento();
-                    actualizarTotal();
-                }
-            });
-        });
-    }
-
-    function actualizarCampoDescuento() {
-        const grupo = document.getElementById('opciones-descuento-articulo');
-        const campo = document.getElementById('porcentaje-descuento');
-        if (!grupo || !campo) {
-            return;
-        }
-
-        const aplicaDescuento = normalizarTexto(leerOpcionSeleccionada(grupo)) === 'si';
-        campo.disabled = !aplicaDescuento;
-        if (!aplicaDescuento) {
-            campo.value = '0';
-        }
-    }
-
-    function actualizarTotal() {
-        const precio = document.getElementById('precio-articulo');
-        const porcentaje = document.getElementById('porcentaje-descuento');
-        const total = document.getElementById('total-articulo');
-        const grupoDescuento = document.getElementById('opciones-descuento-articulo');
-        if (!precio || !porcentaje || !total || !grupoDescuento) {
-            return;
-        }
-
-        const precioNumerico = convertirMonto(precio.value);
-        const descuentoActivo = normalizarTexto(leerOpcionSeleccionada(grupoDescuento)) === 'si';
-        const porcentajeNumerico = descuentoActivo
-            ? (porcentaje.value.trim() ? Number(porcentaje.value) : NaN)
-            : 0;
-        if (precioNumerico === null || Number.isNaN(precioNumerico) ||
-            !Number.isFinite(porcentajeNumerico) || porcentajeNumerico < 0 || porcentajeNumerico > 100) {
-            total.value = '';
-            return;
-        }
-
-        const valorFinal = precioNumerico * (1 - porcentajeNumerico / 100);
-        total.value = formatearMoneda(Math.round(valorFinal * 100) / 100);
-    }
-
-    function configurarCalculoFormulario() {
-        const formulario = document.getElementById('formulario-articulo');
-        if (!formulario) {
-            return;
-        }
-
-        const precio = document.getElementById('precio-articulo');
-        const costo = document.getElementById('costo-articulo');
-        const porcentaje = document.getElementById('porcentaje-descuento');
-
-        [precio, costo].forEach((campo) => {
-            campo.addEventListener('input', actualizarTotal);
-            campo.addEventListener('blur', () => {
-                const monto = convertirMonto(campo.value);
-                if (monto !== null && Number.isFinite(monto)) {
-                    campo.value = formatearMoneda(monto);
-                }
-            });
-        });
-        porcentaje.addEventListener('input', actualizarTotal);
-        configurarSelectorOpciones();
-    }
-
-    function crearArticuloDesdeFormulario() {
-        const grupoTipo = document.getElementById('opciones-tipo-articulo');
-        const grupoDescuento = document.getElementById('opciones-descuento-articulo');
-        const grupoEstado = document.getElementById('botones-selector');
-        const costo = convertirMonto(document.getElementById('costo-articulo').value);
-        const precio = convertirMonto(document.getElementById('precio-articulo').value);
-        const aplicaDescuento = normalizarTexto(leerOpcionSeleccionada(grupoDescuento)) === 'si';
-        const porcentaje = document.getElementById('porcentaje-descuento').value.trim();
-        const descuento = aplicaDescuento ? (porcentaje ? Number(porcentaje) : NaN) : 0;
-        const codigo = document.getElementById('codigo-articulo').value.trim();
-        const nombre = document.getElementById('nombre-articulo').value.trim();
-
-        if (!codigo || !nombre) {
-            mostrarMensaje('Ingresa el código y el nombre del artículo.', 'error');
-            return null;
-        }
-        if (costo === null || precio === null || !Number.isFinite(costo) || !Number.isFinite(precio)) {
-            mostrarMensaje('Ingresa valores válidos para el costo y el precio de venta.', 'error');
-            return null;
-        }
-        if (costo < 0 || precio < 0 || !Number.isFinite(descuento) || descuento < 0 || descuento > 100) {
-            mostrarMensaje('El costo, el precio y el descuento deben estar dentro de los valores permitidos.', 'error');
-            return null;
-        }
-
-        const valorFinal = precio * (1 - descuento / 100);
-        return {
-            codigo,
-            nombre,
-            descripcion: document.getElementById('descripcion-articulo').value.trim(),
-            tipo: leerOpcionSeleccionada(grupoTipo),
-            subcuenta: document.getElementById('subcuenta-articulo').value.trim(),
-            costo,
-            precio,
-            aplicaDescuento,
-            descuento,
-            total: Math.round(valorFinal * 100) / 100,
-            estado: leerOpcionSeleccionada(grupoEstado)
-        };
-    }
-
-    function configurarFormulario(articulos) {
-        const formulario = document.getElementById('formulario-articulo');
-        if (!formulario) {
-            return;
-        }
-
-        configurarCalculoFormulario();
-        const parametros = new URLSearchParams(window.location.search);
-        const idEdicion = parametros.get('id');
-        const articuloExistente = idEdicion
-            ? articulos.find((articulo) => articulo.id === idEdicion)
-            : null;
-
-        if (idEdicion && !articuloExistente) {
-            mostrarMensaje('No se encontró el artículo que intentas editar en esta sesión.', 'error');
-            formulario.querySelector('[type="submit"]').disabled = true;
-            return;
-        }
-
-        if (articuloExistente) {
-            document.title = 'Editar Artículo - Mi Caja PLUS';
-            document.querySelector('#barra-superior h1').textContent = 'Editar artículo';
-            document.querySelector('#encabezado-pagina > span').textContent = 'EDICIÓN DE REGISTRO';
-            document.getElementById('codigo-articulo').value = articuloExistente.codigo;
-            document.getElementById('nombre-articulo').value = articuloExistente.nombre;
-            document.getElementById('descripcion-articulo').value = articuloExistente.descripcion;
-            document.getElementById('subcuenta-articulo').value = articuloExistente.subcuenta;
-            document.getElementById('costo-articulo').value = formatearMoneda(articuloExistente.costo);
-            document.getElementById('precio-articulo').value = formatearMoneda(articuloExistente.precio);
-            document.getElementById('porcentaje-descuento').value = String(articuloExistente.descuento);
-            seleccionarOpcion(document.getElementById('opciones-tipo-articulo'), articuloExistente.tipo);
-            seleccionarOpcion(
-                document.getElementById('opciones-descuento-articulo'),
-                articuloExistente.aplicaDescuento ? 'Sí' : 'No'
-            );
-            seleccionarOpcion(document.getElementById('botones-selector'), articuloExistente.estado);
-            actualizarCampoDescuento();
-            formulario.querySelector('[type="submit"]').textContent = 'Guardar cambios';
-            document.getElementById('total-articulo').value = formatearMoneda(articuloExistente.total);
-        } else {
-            actualizarCampoDescuento();
-        }
-
-        formulario.addEventListener('submit', (evento) => {
-            evento.preventDefault();
-            mostrarMensaje('', 'info');
-            if (!formulario.reportValidity()) {
-                return;
-            }
-
-            const datos = crearArticuloDesdeFormulario();
-            if (!datos) {
-                return;
-            }
-
-            const codigoDuplicado = articulos.some((articulo) =>
-                normalizarTexto(articulo.codigo) === normalizarTexto(datos.codigo) &&
-                articulo.id !== idEdicion
-            );
-            if (codigoDuplicado) {
-                mostrarMensaje('Ya existe un artículo con ese código. Usa un código diferente.', 'error');
-                document.getElementById('codigo-articulo').focus();
-                return;
-            }
-
-            if (idEdicion) {
-                const indice = articulos.findIndex((articulo) => articulo.id === idEdicion);
-                articulos[indice] = { ...articulos[indice], ...datos };
-            } else {
-                datos.id = `art-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-                articulos.push(datos);
-            }
-
-            if (guardarArticulos(articulos)) {
-                window.location.href = 'servicios_producto.html';
-            }
-        });
-
-        document.getElementById('cancelar-articulo').addEventListener('click', () => {
-            window.location.href = 'servicios_producto.html';
-        });
-    }
-
-    function crearElemento(tag, texto, clase) {
-        const elemento = document.createElement(tag);
-        if (texto !== undefined) {
-            elemento.textContent = texto;
-        }
-        if (clase) {
-            elemento.className = clase;
-        }
-        return elemento;
-    }
-
-    function configurarListado(articulos) {
-        const lista = document.getElementById('lista-articulos');
-        if (!lista) {
-            return;
-        }
-
-        const busqueda = document.getElementById('buscar-articulos');
-        const contador = document.getElementById('contador-articulos');
-        const filtros = {
-            tipo: 'Todos',
-            estado: 'Todos'
-        };
-
-        function renderizar() {
-            const consulta = normalizarTexto(busqueda.value);
-            const visibles = articulos.filter((articulo) => {
-                const coincideConsulta = normalizarTexto(`${articulo.nombre} ${articulo.codigo}`).includes(consulta);
-                const coincideTipo = filtros.tipo === 'Todos' || articulo.tipo === filtros.tipo;
-                const coincideEstado = filtros.estado === 'Todos' || articulo.estado === filtros.estado;
-                return coincideConsulta && coincideTipo && coincideEstado;
-            });
-
-            lista.replaceChildren();
-            visibles.forEach((articulo) => {
-                const tarjeta = crearElemento('article');
-                tarjeta.tabIndex = 0;
-                tarjeta.setAttribute('role', 'link');
-                tarjeta.setAttribute('aria-label', `Ver detalle de ${articulo.nombre}`);
-                tarjeta.dataset.articuloId = articulo.id;
-
-                const informacion = crearElemento('div');
-                const tituloEstado = crearElemento('div');
-                tituloEstado.append(
-                    crearElemento('h4', articulo.nombre),
-                    crearElemento('span', articulo.estado)
-                );
-                tituloEstado.lastElementChild.dataset.status = articulo.estado;
-                informacion.append(
-                    tituloEstado,
-                    crearElemento('p', `${articulo.codigo} · ${articulo.tipo}`)
-                );
-
-                const precio = crearElemento('span', formatearMoneda(articulo.precio));
-                const icono = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-                icono.setAttribute('viewBox', '0 0 24 24');
-                icono.setAttribute('aria-hidden', 'true');
-                const trazo = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-                trazo.setAttribute('d', 'M9.62012 18.25L15.8701 12L9.62012 5.75');
-                trazo.setAttribute('stroke', '#323544');
-                trazo.setAttribute('stroke-width', '1.5');
-                trazo.setAttribute('stroke-linecap', 'round');
-                trazo.setAttribute('stroke-linejoin', 'round');
-                icono.append(trazo);
-                tarjeta.append(informacion, precio, icono);
-                lista.append(tarjeta);
-            });
-
-            if (!visibles.length) {
-                lista.append(crearElemento('p', 'No se encontraron artículos con esos criterios.', 'sin-resultados-articulos'));
-            }
-            contador.textContent = `${visibles.length} ${visibles.length === 1 ? 'registro' : 'registros'}`;
-        }
-
-        function configurarGrupoFiltro(id, atributo, clave) {
-            const grupo = document.getElementById(id);
-            grupo.querySelectorAll('button').forEach((boton) => {
-                boton.addEventListener('click', () => {
-                    filtros[clave] = boton.dataset[atributo];
-                    grupo.querySelectorAll('button').forEach((opcion) => {
-                        const activo = opcion === boton;
-                        opcion.classList.toggle('activo', activo);
-                        opcion.setAttribute('aria-pressed', String(activo));
-                    });
-                    renderizar();
-                });
-            });
-        }
-
-        busqueda.addEventListener('input', renderizar);
-        configurarGrupoFiltro('filtro-tipo-articulo', 'tipoFilter', 'tipo');
-        configurarGrupoFiltro('filtro-estado-articulo', 'estadoFilter', 'estado');
-        lista.addEventListener('click', (evento) => {
-            const tarjeta = evento.target.closest('[data-articulo-id]');
-            if (tarjeta) {
-                window.location.href = `detalle_produc_servi.html?id=${encodeURIComponent(tarjeta.dataset.articuloId)}`;
-            }
-        });
-        lista.addEventListener('keydown', (evento) => {
-            const tarjeta = evento.target.closest('[data-articulo-id]');
-            if (tarjeta && (evento.key === 'Enter' || evento.key === ' ')) {
-                evento.preventDefault();
-                window.location.href = `detalle_produc_servi.html?id=${encodeURIComponent(tarjeta.dataset.articuloId)}`;
-            }
-        });
-
-        renderizar();
-    }
-
-    function configurarDetalle(articulos) {
-        const botonEditar = document.getElementById('editar-articulo');
-        if (!botonEditar) {
-            return;
-        }
-
-        const parametros = new URLSearchParams(window.location.search);
-        const id = parametros.get('id') || 'pos-104';
-        const articulo = articulos.find((registro) => registro.id === id);
-        if (!articulo) {
-            mostrarMensaje('No se encontró el artículo solicitado en esta sesión.', 'error');
-            botonEditar.disabled = true;
-            document.getElementById('cambiar-estado-articulo').disabled = true;
-            return;
-        }
-
-        const valores = {
-            'nombre-articulo-detalle': articulo.nombre,
-            'resumen-articulo-detalle': `${articulo.tipo} · ${articulo.estado} · Código: ${articulo.codigo}`,
-            'codigo-articulo-detalle': articulo.codigo,
-            'nombre-articulo-dato': articulo.nombre,
-            'descripcion-articulo-detalle': articulo.descripcion || 'Sin descripción',
-            'tipo-articulo-detalle': articulo.tipo.toUpperCase(),
-            'subcuenta-articulo-detalle': articulo.subcuenta || '—',
-            'estado-articulo-detalle': articulo.estado.toUpperCase(),
-            'costo-articulo-detalle': formatearMoneda(articulo.costo),
-            'precio-articulo-detalle': formatearMoneda(articulo.precio),
-            'aplica-descuento-detalle': articulo.aplicaDescuento ? 'Sí' : 'No',
-            'descuento-articulo-detalle': articulo.aplicaDescuento ? `${articulo.descuento}%` : '—',
-            'total-articulo-detalle': formatearMoneda(articulo.total)
-        };
-
-        Object.entries(valores).forEach(([idElemento, valor]) => {
-            const elemento = document.getElementById(idElemento);
-            if (elemento) {
-                elemento.textContent = valor;
-            }
-        });
-
-        botonEditar.addEventListener('click', () => {
-            window.location.href = `añadir_produc_servi.html?id=${encodeURIComponent(articulo.id)}`;
-        });
-
-        const botonEstado = document.getElementById('cambiar-estado-articulo');
-        botonEstado.textContent = articulo.estado === 'Activo' ? 'Inhabilitar' : 'Activar';
-        botonEstado.addEventListener('click', () => {
-            articulo.estado = articulo.estado === 'Activo' ? 'Inactivo' : 'Activo';
-            if (guardarArticulos(articulos)) {
-                document.getElementById('resumen-articulo-detalle').textContent =
-                    `${articulo.tipo} · ${articulo.estado} · Código: ${articulo.codigo}`;
-                document.getElementById('estado-articulo-detalle').textContent = articulo.estado.toUpperCase();
-                botonEstado.textContent = articulo.estado === 'Activo' ? 'Inhabilitar' : 'Activar';
-            }
-        });
-    }
-
-    const articulos = cargarArticulos();
-    if (articulos) {
-        configurarListado(articulos);
-        configurarFormulario(articulos);
-        configurarDetalle(articulos);
-    }
-})();
-
-
-  /* ----------------------- BALANCE GENERAL ----------------------- */
-
-    const inputImagenBalance = document.getElementById("imagen_balance_general");
-    const textoImagenBalance = document.getElementById("texto-imagen-balance");
-    if (inputImagenBalance && textoImagenBalance) {
-        inputImagenBalance.addEventListener("change", function () {
-            const archivo = this.files && this.files[0];
-            textoImagenBalance.textContent = archivo
-                ? `Imagen seleccionada: ${archivo.name}`
-                : "Haz clic aquí para seleccionar una imagen (PNG, JPG o WEBP)";
-        });
-    }
 });

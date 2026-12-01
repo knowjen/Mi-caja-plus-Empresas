@@ -6,7 +6,7 @@
     <title>Añadir artículo - MiCaja+</title>
     <link rel="stylesheet" href="componentes/formato.css">
 </head>
-<body class="page-anadir-producto" data-menu="servicios_producto.html">
+<body class="page-anadir-producto" data-menu="servicios_productos.html">
 
     <aside id="menu-lateral"></aside>
 
@@ -22,7 +22,7 @@
     <main id="contenedor-principal">
 
         <nav class="navegacion-retorno" aria-label="Volver">
-            <a href="servicios_producto.html">
+            <a href="servicios_productos.html">
                 <svg width="16" height="16" viewBox="0 0 25 24" fill="none" aria-hidden="true">
                     <path d="M15.2335 5.21967C15.5263 5.51256 15.5263 5.98744 15.2335 6.28033L9.51379 12L15.2335 17.7197C15.5263 18.0126 15.5263 18.4874 15.2335 18.7803C14.9406 19.0732 14.4657 19.0732 14.1728 18.7803L7.92279 12.5303C7.6299 12.2374 7.6299 11.7626 7.92279 11.4697L14.1728 5.21967C14.4657 4.92678 14.9406 4.92678 15.2335 5.21967Z" fill="currentColor"/>
                 </svg>
@@ -49,7 +49,7 @@
             </header>
             <p class="campo-formulario">
                 <label for="codigo-articulo">Código del ítem <span class="obligatorio">*</span></label>
-                <input id="codigo-articulo" name="codigo" type="text" placeholder="Ej. ART-001" required>
+                <input id="codigo-articulo" name="codigo" type="text" maxlength="30" placeholder="Ej. ART-001" required>
             </p>
             <p class="campo-formulario">
                 <label for="nombre-articulo">Nombre del producto o servicio <span class="obligatorio">*</span></label>
@@ -66,7 +66,7 @@
             </fieldset>
             <p class="campo-formulario">
                 <label for="subcuenta-articulo">Subcuenta</label>
-                <input id="subcuenta-articulo" name="subcuenta" type="text" placeholder="Ej. 143505">
+                <input id="subcuenta-articulo" name="subcuenta" type="text" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" placeholder="Ej. 143505">
             </p>
             </section>
 
@@ -125,6 +125,7 @@
     </main>
 
     <script src="componentes/menu.js"></script>
-    <script src="componentes/funciones.js"></script>
+    <script src="componentes/api.js"></script>
+    <script src="componentes/articulos.js"></script>
 </body>
 </html>

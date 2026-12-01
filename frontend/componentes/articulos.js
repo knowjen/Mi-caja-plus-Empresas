@@ -1,568 +1,395 @@
 (() => {
-    'use strict';
+  'use strict';
 
-    const ARTICULOS_DEMO = [
-        {
-            id: 'pos-104',
-            codigo: 'POS-104',
-            nombre: 'Impresora térmica POS',
-            descripcion: 'Impresora térmica de 80 mm con conexión USB y Ethernet.',
-            tipo: 'Producto',
-            subcuenta: '143505',
-            costo: 495000,
-            precio: 680000,
-            aplicaDescuento: true,
-            descuento: 5,
-            total: 646000,
-            estado: 'Activo'
-        },
-        {
-            id: 'lec-220',
-            codigo: 'LEC-220',
-            nombre: 'Lector de código de barras',
-            descripcion: 'Lector de código de barras para punto de venta.',
-            tipo: 'Producto',
-            subcuenta: '143505',
-            costo: 220000,
-            precio: 315000,
-            aplicaDescuento: false,
-            descuento: 0,
-            total: 315000,
-            estado: 'Activo'
-        },
-        {
-            id: 'ser-015',
-            codigo: 'SER-015',
-            nombre: 'Instalación y configuración',
-            descripcion: 'Instalación y configuración inicial del equipo.',
-            tipo: 'Servicio',
-            subcuenta: '513550',
-            costo: 90000,
-            precio: 180000,
-            aplicaDescuento: false,
-            descuento: 0,
-            total: 180000,
-            estado: 'Activo'
-        },
-        {
-            id: 'ins-080',
-            codigo: 'INS-080',
-            nombre: 'Rollo térmico 80 mm x 10',
-            descripcion: 'Paquete de diez rollos térmicos de 80 mm.',
-            tipo: 'Producto',
-            subcuenta: '143505',
-            costo: 58000,
-            precio: 92000,
-            aplicaDescuento: false,
-            descuento: 0,
-            total: 92000,
-            estado: 'Inactivo'
+  const list = document.getElementById('lista-articulos');
+  const form = document.getElementById('formulario-articulo');
+  const editButton = document.getElementById('editar-articulo');
+  if (!list && !form && !editButton) return;
+
+  const message = document.getElementById('mensaje-articulos');
+  const currency = new Intl.NumberFormat('es-CO', { maximumFractionDigits: 2 });
+  let articles = [];
+  let activeNit = '';
+  let selectedArticle = null;
+
+  function showMessage(text, type) {
+    if (!message) return;
+    message.textContent = text || '';
+    message.dataset.tipo = type || 'info';
+    message.hidden = !text;
+  }
+
+  function normalizeArticle(article) {
+    const discount = Number(article.porcentaje_descuento ?? article.descuento ?? 0);
+    const appliesDiscount = Boolean(article.aplica_descuento ?? article.aplicaDescuento);
+    return {
+      ...article,
+      id: String(article.id ?? article.id_articulo),
+      aplicaDescuento: appliesDiscount,
+      descuento: discount,
+      costo: Number(article.costo),
+      precio: Number(article.precio),
+      total: Number(article.total)
+    };
+  }
+
+  function formatMoney(value) {
+    return `$ ${currency.format(value)}`;
+  }
+
+  function normalizeText(value) {
+    return String(value || '').trim().toLocaleLowerCase('es')
+      .normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  }
+
+  function selectedOption(group) {
+    const button = group.querySelector('button[aria-pressed="true"]');
+    return button ? button.textContent.trim() : '';
+  }
+
+  function selectOption(group, value) {
+    const normalized = normalizeText(value);
+    group.querySelectorAll('button').forEach((button) => {
+      const selected = normalizeText(button.textContent) === normalized;
+      button.setAttribute('aria-pressed', String(selected));
+      button.classList.toggle('activo', selected);
+    });
+  }
+
+  function readMoney(value) {
+    let text = String(value).trim().replace(/[$\s]/g, '');
+    if (!text) return NaN;
+    if (text.includes(',') && text.includes('.')) {
+      text = text.replace(/\./g, '').replace(',', '.');
+    } else if (text.includes(',')) {
+      text = text.replace(',', '.');
+    } else if (/^\d{1,3}(?:\.\d{3})+$/.test(text)) {
+      text = text.replace(/\./g, '');
+    }
+    return /^\d+(?:\.\d{1,2})?$/.test(text) ? Number(text) : NaN;
+  }
+
+  function updateTotal() {
+    const price = document.getElementById('precio-articulo');
+    const discount = document.getElementById('porcentaje-descuento');
+    const total = document.getElementById('total-articulo');
+    const group = document.getElementById('opciones-descuento-articulo');
+    if (!price || !discount || !total || !group) return;
+
+    const priceValue = readMoney(price.value);
+    const percent = normalizeText(selectedOption(group)) === 'si' ? Number(discount.value) : 0;
+    if (!Number.isFinite(priceValue) || !Number.isFinite(percent) || percent < 0 || percent > 100) {
+      total.value = '';
+      return;
+    }
+    total.value = formatMoney(Math.round(priceValue * (1 - percent / 100) * 100) / 100);
+  }
+
+  function setSelectorEvents() {
+    document.querySelectorAll('[data-options]').forEach((group) => {
+      group.addEventListener('click', (event) => {
+        const button = event.target.closest('button');
+        if (!button || !group.contains(button)) return;
+        group.querySelectorAll('button').forEach((option) => {
+          const selected = option === button;
+          option.setAttribute('aria-pressed', String(selected));
+          option.classList.toggle('activo', selected);
+        });
+        if (group.id === 'opciones-descuento-articulo') {
+          const field = document.getElementById('porcentaje-descuento');
+          const enabled = normalizeText(selectedOption(group)) === 'si';
+          field.disabled = !enabled;
+          if (!enabled) field.value = '0';
+          updateTotal();
         }
-    ];
+      });
+    });
+  }
 
-    const moneda = new Intl.NumberFormat('es-CO', {
-        maximumFractionDigits: 2
+  function createElement(tag, text, className) {
+    const element = document.createElement(tag);
+    if (text !== undefined) element.textContent = text;
+    if (className) element.className = className;
+    return element;
+  }
+
+  function renderList() {
+    if (!list) return;
+    const search = document.getElementById('buscar-articulos');
+    const counter = document.getElementById('contador-articulos');
+    const typeFilter = document.querySelector('[data-tipo-filter].activo');
+    const stateFilter = document.querySelector('[data-estado-filter].activo');
+    const type = typeFilter ? typeFilter.dataset.tipoFilter : 'Todos';
+    const state = stateFilter ? stateFilter.dataset.estadoFilter : 'Todos';
+    const query = normalizeText(search ? search.value : '');
+    const visible = articles.filter((article) =>
+      normalizeText(`${article.nombre} ${article.codigo}`).includes(query) &&
+      (type === 'Todos' || article.tipo === type) &&
+      (state === 'Todos' || article.estado === state)
+    );
+
+    list.replaceChildren();
+    visible.forEach((article) => {
+      const card = createElement('article', undefined, 'tarjeta-blanca tarjeta-articulo');
+      card.tabIndex = 0;
+      card.setAttribute('role', 'link');
+      card.setAttribute('aria-label', `Ver detalle de ${article.nombre}`);
+      card.dataset.articuloId = article.id;
+      const header = createElement('header', undefined, 'articulo-titulo');
+      header.append(
+        createElement('h4', article.nombre),
+        createElement('span', article.estado, 'estado-articulo')
+      );
+      header.lastElementChild.dataset.status = article.estado;
+      card.append(
+        header,
+        createElement('p', `${article.codigo} · ${article.tipo}`),
+        createElement('span', formatMoney(article.precio), 'articulo-precio'),
+        createElement('span', '›', 'articulo-flecha')
+      );
+      list.appendChild(card);
+    });
+    if (visible.length === 0) {
+      list.appendChild(createElement('p', 'No se encontraron artículos para esta empresa.', 'sin-resultados-articulos'));
+    }
+    if (counter) counter.textContent = `${visible.length} ${visible.length === 1 ? 'registro' : 'registros'}`;
+  }
+
+  function renderDetail(article) {
+    selectedArticle = article;
+    editButton.disabled = false;
+    const values = {
+      'nombre-articulo-detalle': article.nombre,
+      'resumen-articulo-detalle': `${article.tipo} · ${article.estado} · Código: ${article.codigo}`,
+      'codigo-articulo-detalle': article.codigo,
+      'nombre-articulo-dato': article.nombre,
+      'descripcion-articulo-detalle': article.descripcion || 'Sin descripción',
+      'tipo-articulo-detalle': article.tipo.toUpperCase(),
+      'subcuenta-articulo-detalle': article.subcuenta || '—',
+      'estado-articulo-detalle': article.estado.toUpperCase(),
+      'costo-articulo-detalle': formatMoney(article.costo),
+      'precio-articulo-detalle': formatMoney(article.precio),
+      'aplica-descuento-detalle': article.aplicaDescuento ? 'Sí' : 'No',
+      'descuento-articulo-detalle': article.aplicaDescuento ? `${article.descuento}%` : '—',
+      'total-articulo-detalle': formatMoney(article.total)
+    };
+    Object.entries(values).forEach(([id, value]) => {
+      const element = document.getElementById(id);
+      if (element) element.textContent = value;
     });
 
-    function mostrarMensaje(mensaje, tipo) {
-        const elemento = document.getElementById('mensaje-articulos');
-        if (!elemento) {
-            console.error(mensaje);
-            return;
-        }
+    const toggleButton = document.getElementById('cambiar-estado-articulo');
+    if (toggleButton) {
+      toggleButton.disabled = false;
+      toggleButton.textContent = article.estado === 'Activo' ? 'Inhabilitar' : 'Activar';
+    }
+  }
 
-        elemento.textContent = mensaje;
-        elemento.dataset.tipo = tipo || 'info';
-        elemento.hidden = !mensaje;
+  function configureDetail() {
+    editButton.addEventListener('click', () => {
+      if (!selectedArticle) return;
+      window.location.href = `añadir_producto_servicio.html?id=${encodeURIComponent(selectedArticle.id)}`;
+    });
+
+    const toggleButton = document.getElementById('cambiar-estado-articulo');
+    if (!toggleButton) return;
+    toggleButton.addEventListener('click', async () => {
+      if (!selectedArticle) return;
+      toggleButton.disabled = true;
+      try {
+        const updated = normalizeArticle(await window.MiCajaApi.request(
+          'articulos',
+          `/articulos/${encodeURIComponent(selectedArticle.codigo)}`,
+          {
+            method: 'PUT',
+            companyNit: activeNit,
+            body: { estado: selectedArticle.estado === 'Activo' ? 'Inactivo' : 'Activo' }
+          }
+        ));
+        renderDetail(updated);
+        showMessage('Estado actualizado.', 'success');
+      } catch (error) {
+        showMessage(error.message || 'No se pudo actualizar el estado.', 'error');
+      } finally {
+        toggleButton.disabled = false;
+      }
+    });
+  }
+
+  function configureForm() {
+    if (!form) return;
+    setSelectorEvents();
+    const params = new URLSearchParams(window.location.search);
+    const editingId = params.get('id');
+    const existing = editingId ? articles.find((item) => item.id === editingId) : null;
+    if (editingId && !existing) {
+      showMessage('No se encontró el artículo solicitado en el backend.', 'error');
+      form.querySelector('[type="submit"]').disabled = true;
+      return;
     }
 
-    function obtenerClaveAlmacenamiento() {
-        try {
-            const empresaId = sessionStorage.getItem('id_empresa_activa') || 'sin-empresa';
-            return `articulos_empresa_${empresaId}`;
-        } catch (error) {
-            console.error('No se pudo acceder al almacenamiento de sesión.', error);
-            mostrarMensaje('El navegador no permitió acceder al almacenamiento de artículos.', 'error');
-            return null;
-        }
+    const discountGroup = document.getElementById('opciones-descuento-articulo');
+    const discountField = document.getElementById('porcentaje-descuento');
+    const codeField = document.getElementById('codigo-articulo');
+    if (existing) {
+      document.title = 'Editar Artículo - Mi Caja PLUS';
+      document.querySelector('#barra-superior h1').textContent = 'Editar artículo';
+      document.querySelector('#encabezado-pagina > span').textContent = 'EDICIÓN DE REGISTRO';
+      codeField.value = existing.codigo;
+      codeField.readOnly = true;
+      document.getElementById('nombre-articulo').value = existing.nombre;
+      document.getElementById('descripcion-articulo').value = existing.descripcion;
+      document.getElementById('subcuenta-articulo').value = existing.subcuenta;
+      document.getElementById('costo-articulo').value = formatMoney(existing.costo);
+      document.getElementById('precio-articulo').value = formatMoney(existing.precio);
+      discountField.value = String(existing.descuento);
+      selectOption(document.getElementById('opciones-tipo-articulo'), existing.tipo);
+      selectOption(discountGroup, existing.aplicaDescuento ? 'Sí' : 'No');
+      selectOption(document.getElementById('botones-selector'), existing.estado);
+      form.querySelector('[type="submit"]').textContent = 'Guardar cambios';
     }
 
-    const claveAlmacenamiento = obtenerClaveAlmacenamiento();
+    const updateDiscountControl = () => {
+      const enabled = normalizeText(selectedOption(discountGroup)) === 'si';
+      discountField.disabled = !enabled;
+      if (!enabled) discountField.value = '0';
+      updateTotal();
+    };
+    document.getElementById('precio-articulo').addEventListener('input', updateTotal);
+    document.getElementById('precio-articulo').addEventListener('blur', (event) => {
+      const value = readMoney(event.target.value);
+      if (Number.isFinite(value)) event.target.value = formatMoney(value);
+    });
+    document.getElementById('costo-articulo').addEventListener('blur', (event) => {
+      const value = readMoney(event.target.value);
+      if (Number.isFinite(value)) event.target.value = formatMoney(value);
+    });
+    discountField.addEventListener('input', updateTotal);
+    updateDiscountControl();
 
-    function esArticuloValido(articulo) {
-        return articulo &&
-            typeof articulo.id === 'string' &&
-            typeof articulo.codigo === 'string' &&
-            typeof articulo.nombre === 'string' &&
-            typeof articulo.descripcion === 'string' &&
-            (articulo.tipo === 'Producto' || articulo.tipo === 'Servicio') &&
-            typeof articulo.subcuenta === 'string' &&
-            Number.isFinite(articulo.costo) &&
-            Number.isFinite(articulo.precio) &&
-            typeof articulo.aplicaDescuento === 'boolean' &&
-            Number.isFinite(articulo.descuento) &&
-            Number.isFinite(articulo.total) &&
-            (articulo.estado === 'Activo' || articulo.estado === 'Inactivo');
-    }
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      showMessage('', 'info');
+      if (!form.reportValidity()) return;
 
-    function cargarArticulos() {
-        if (!claveAlmacenamiento) {
-            return null;
-        }
+      const cost = readMoney(document.getElementById('costo-articulo').value);
+      const price = readMoney(document.getElementById('precio-articulo').value);
+      const appliesDiscount = normalizeText(selectedOption(discountGroup)) === 'si';
+      const percent = appliesDiscount ? Number(discountField.value) : 0;
+      if (!Number.isFinite(cost) || !Number.isFinite(price) || !Number.isFinite(percent) || percent < 0 || percent > 100) {
+        showMessage('Verifica los valores de costo, precio y descuento.', 'error');
+        return;
+      }
 
-        try {
-            const datos = sessionStorage.getItem(claveAlmacenamiento);
-            if (datos === null) {
-                const articulosIniciales = ARTICULOS_DEMO.map((articulo) => ({ ...articulo }));
-                sessionStorage.setItem(claveAlmacenamiento, JSON.stringify(articulosIniciales));
-                return articulosIniciales;
-            }
+      const payload = {
+        codigo: codeField.value.trim(),
+        nombre: document.getElementById('nombre-articulo').value.trim(),
+        descripcion: document.getElementById('descripcion-articulo').value.trim(),
+        tipo: selectedOption(document.getElementById('opciones-tipo-articulo')),
+        subcuenta: document.getElementById('subcuenta-articulo').value.trim(),
+        costo: cost,
+        precio: price,
+        aplica_descuento: appliesDiscount,
+        porcentaje_descuento: percent,
+        estado: selectedOption(document.getElementById('botones-selector'))
+      };
 
-            const articulos = JSON.parse(datos);
-            if (!Array.isArray(articulos) || !articulos.every(esArticuloValido)) {
-                throw new Error('Los datos de artículos no tienen un formato válido.');
-            }
-            return articulos;
-        } catch (error) {
-            console.error('No se pudieron cargar los artículos de esta sesión.', error);
-            mostrarMensaje('No se pudieron cargar los artículos. Recarga la página e inténtalo de nuevo.', 'error');
-            return null;
-        }
-    }
-
-    function guardarArticulos(articulos) {
-        if (!claveAlmacenamiento) {
-            return false;
-        }
-
-        try {
-            sessionStorage.setItem(claveAlmacenamiento, JSON.stringify(articulos));
-            return true;
-        } catch (error) {
-            console.error('No se pudieron guardar los artículos de esta sesión.', error);
-            mostrarMensaje('No se pudieron guardar los cambios.', 'error');
-            return false;
-        }
-    }
-
-    function formatearMoneda(valor) {
-        return `$ ${moneda.format(valor)}`;
-    }
-
-    function convertirMonto(valor) {
-        const entrada = String(valor).trim().replace(/\$/g, '').replace(/\s/g, '');
-        if (!entrada) {
-            return null;
-        }
-
-        let normalizado = entrada;
-        if (normalizado.includes(',') && normalizado.includes('.')) {
-            normalizado = normalizado.replace(/\./g, '').replace(',', '.');
-        } else if (normalizado.includes(',')) {
-            normalizado = normalizado.replace(',', '.');
-        } else if (/^\d{1,3}(\.\d{3})+$/.test(normalizado)) {
-            normalizado = normalizado.replace(/\./g, '');
-        }
-
-        if (!/^\d+(\.\d{1,2})?$/.test(normalizado)) {
-            return NaN;
-        }
-
-        const monto = Number(normalizado);
-        return Number.isFinite(monto) ? monto : NaN;
-    }
-
-    function normalizarTexto(texto) {
-        return texto.trim().toLocaleLowerCase('es').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-    }
-
-    function leerOpcionSeleccionada(grupo) {
-        const boton = grupo.querySelector('button[aria-pressed="true"]');
-        return boton ? boton.textContent.trim() : '';
-    }
-
-    function seleccionarOpcion(grupo, valor) {
-        const valorNormalizado = normalizarTexto(valor);
-        grupo.querySelectorAll('button').forEach((boton) => {
-            const seleccionado = normalizarTexto(boton.textContent) === valorNormalizado;
-            boton.setAttribute('aria-pressed', String(seleccionado));
-        });
-    }
-
-    function configurarSelectorOpciones() {
-        document.querySelectorAll('[data-options]').forEach((grupo) => {
-            grupo.addEventListener('click', (evento) => {
-                const boton = evento.target.closest('button');
-                if (!boton || !grupo.contains(boton)) {
-                    return;
-                }
-
-                grupo.querySelectorAll('button').forEach((opcion) => {
-                    opcion.setAttribute('aria-pressed', String(opcion === boton));
-                });
-
-                if (grupo.id === 'opciones-descuento-articulo') {
-                    actualizarCampoDescuento();
-                    actualizarTotal();
-                }
-            });
-        });
-    }
-
-    function actualizarCampoDescuento() {
-        const grupo = document.getElementById('opciones-descuento-articulo');
-        const campo = document.getElementById('porcentaje-descuento');
-        if (!grupo || !campo) {
-            return;
-        }
-
-        const aplicaDescuento = normalizarTexto(leerOpcionSeleccionada(grupo)) === 'si';
-        campo.disabled = !aplicaDescuento;
-        if (!aplicaDescuento) {
-            campo.value = '0';
-        }
-    }
-
-    function actualizarTotal() {
-        const precio = document.getElementById('precio-articulo');
-        const porcentaje = document.getElementById('porcentaje-descuento');
-        const total = document.getElementById('total-articulo');
-        const grupoDescuento = document.getElementById('opciones-descuento-articulo');
-        if (!precio || !porcentaje || !total || !grupoDescuento) {
-            return;
-        }
-
-        const precioNumerico = convertirMonto(precio.value);
-        const descuentoActivo = normalizarTexto(leerOpcionSeleccionada(grupoDescuento)) === 'si';
-        const porcentajeNumerico = descuentoActivo
-            ? (porcentaje.value.trim() ? Number(porcentaje.value) : NaN)
-            : 0;
-        if (precioNumerico === null || Number.isNaN(precioNumerico) ||
-            !Number.isFinite(porcentajeNumerico) || porcentajeNumerico < 0 || porcentajeNumerico > 100) {
-            total.value = '';
-            return;
-        }
-
-        const valorFinal = precioNumerico * (1 - porcentajeNumerico / 100);
-        total.value = formatearMoneda(Math.round(valorFinal * 100) / 100);
-    }
-
-    function configurarCalculoFormulario() {
-        const formulario = document.getElementById('formulario-articulo');
-        if (!formulario) {
-            return;
-        }
-
-        const precio = document.getElementById('precio-articulo');
-        const costo = document.getElementById('costo-articulo');
-        const porcentaje = document.getElementById('porcentaje-descuento');
-
-        [precio, costo].forEach((campo) => {
-            campo.addEventListener('input', actualizarTotal);
-            campo.addEventListener('blur', () => {
-                const monto = convertirMonto(campo.value);
-                if (monto !== null && Number.isFinite(monto)) {
-                    campo.value = formatearMoneda(monto);
-                }
-            });
-        });
-        porcentaje.addEventListener('input', actualizarTotal);
-        configurarSelectorOpciones();
-    }
-
-    function crearArticuloDesdeFormulario() {
-        const grupoTipo = document.getElementById('opciones-tipo-articulo');
-        const grupoDescuento = document.getElementById('opciones-descuento-articulo');
-        const grupoEstado = document.getElementById('botones-selector');
-        const costo = convertirMonto(document.getElementById('costo-articulo').value);
-        const precio = convertirMonto(document.getElementById('precio-articulo').value);
-        const aplicaDescuento = normalizarTexto(leerOpcionSeleccionada(grupoDescuento)) === 'si';
-        const porcentaje = document.getElementById('porcentaje-descuento').value.trim();
-        const descuento = aplicaDescuento ? (porcentaje ? Number(porcentaje) : NaN) : 0;
-        const codigo = document.getElementById('codigo-articulo').value.trim();
-        const nombre = document.getElementById('nombre-articulo').value.trim();
-
-        if (!codigo || !nombre) {
-            mostrarMensaje('Ingresa el código y el nombre del artículo.', 'error');
-            return null;
-        }
-        if (costo === null || precio === null || !Number.isFinite(costo) || !Number.isFinite(precio)) {
-            mostrarMensaje('Ingresa valores válidos para el costo y el precio de venta.', 'error');
-            return null;
-        }
-        if (costo < 0 || precio < 0 || !Number.isFinite(descuento) || descuento < 0 || descuento > 100) {
-            mostrarMensaje('El costo, el precio y el descuento deben estar dentro de los valores permitidos.', 'error');
-            return null;
-        }
-
-        const valorFinal = precio * (1 - descuento / 100);
-        return {
-            codigo,
-            nombre,
-            descripcion: document.getElementById('descripcion-articulo').value.trim(),
-            tipo: leerOpcionSeleccionada(grupoTipo),
-            subcuenta: document.getElementById('subcuenta-articulo').value.trim(),
-            costo,
-            precio,
-            aplicaDescuento,
-            descuento,
-            total: Math.round(valorFinal * 100) / 100,
-            estado: leerOpcionSeleccionada(grupoEstado)
-        };
-    }
-
-    function configurarFormulario(articulos) {
-        const formulario = document.getElementById('formulario-articulo');
-        if (!formulario) {
-            return;
-        }
-
-        configurarCalculoFormulario();
-        const parametros = new URLSearchParams(window.location.search);
-        const idEdicion = parametros.get('id');
-        const articuloExistente = idEdicion
-            ? articulos.find((articulo) => articulo.id === idEdicion)
-            : null;
-
-        if (idEdicion && !articuloExistente) {
-            mostrarMensaje('No se encontró el artículo que intentas editar en esta sesión.', 'error');
-            formulario.querySelector('[type="submit"]').disabled = true;
-            return;
-        }
-
-        if (articuloExistente) {
-            document.title = 'Editar Artículo - Mi Caja PLUS';
-            document.querySelector('#barra-superior h1').textContent = 'Editar artículo';
-            document.querySelector('#encabezado-pagina > span').textContent = 'EDICIÓN DE REGISTRO';
-            document.getElementById('codigo-articulo').value = articuloExistente.codigo;
-            document.getElementById('nombre-articulo').value = articuloExistente.nombre;
-            document.getElementById('descripcion-articulo').value = articuloExistente.descripcion;
-            document.getElementById('subcuenta-articulo').value = articuloExistente.subcuenta;
-            document.getElementById('costo-articulo').value = formatearMoneda(articuloExistente.costo);
-            document.getElementById('precio-articulo').value = formatearMoneda(articuloExistente.precio);
-            document.getElementById('porcentaje-descuento').value = String(articuloExistente.descuento);
-            seleccionarOpcion(document.getElementById('opciones-tipo-articulo'), articuloExistente.tipo);
-            seleccionarOpcion(
-                document.getElementById('opciones-descuento-articulo'),
-                articuloExistente.aplicaDescuento ? 'Sí' : 'No'
-            );
-            seleccionarOpcion(document.getElementById('botones-selector'), articuloExistente.estado);
-            actualizarCampoDescuento();
-            formulario.querySelector('[type="submit"]').textContent = 'Guardar cambios';
-            document.getElementById('total-articulo').value = formatearMoneda(articuloExistente.total);
+      const submit = form.querySelector('[type="submit"]');
+      submit.disabled = true;
+      try {
+        if (existing) {
+          await window.MiCajaApi.request(
+            'articulos',
+            `/articulos/${encodeURIComponent(existing.codigo)}`,
+            { method: 'PUT', companyNit: activeNit, body: payload }
+          );
         } else {
-            actualizarCampoDescuento();
+          await window.MiCajaApi.request(
+            'articulos',
+            '/articulos',
+            { method: 'POST', companyNit: activeNit, body: payload }
+          );
         }
+        window.location.href = 'servicios_productos.html';
+      } catch (error) {
+        showMessage(error.message || 'No se pudo guardar el artículo.', 'error');
+      } finally {
+        submit.disabled = false;
+      }
+    });
 
-        formulario.addEventListener('submit', (evento) => {
-            evento.preventDefault();
-            mostrarMensaje('', 'info');
-            if (!formulario.reportValidity()) {
-                return;
-            }
+    document.getElementById('cancelar-articulo').addEventListener('click', () => {
+      window.location.href = 'servicios_productos.html';
+    });
+  }
 
-            const datos = crearArticuloDesdeFormulario();
-            if (!datos) {
-                return;
-            }
-
-            const codigoDuplicado = articulos.some((articulo) =>
-                normalizarTexto(articulo.codigo) === normalizarTexto(datos.codigo) &&
-                articulo.id !== idEdicion
-            );
-            if (codigoDuplicado) {
-                mostrarMensaje('Ya existe un artículo con ese código. Usa un código diferente.', 'error');
-                document.getElementById('codigo-articulo').focus();
-                return;
-            }
-
-            if (idEdicion) {
-                const indice = articulos.findIndex((articulo) => articulo.id === idEdicion);
-                articulos[indice] = { ...articulos[indice], ...datos };
-            } else {
-                datos.id = `art-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-                articulos.push(datos);
-            }
-
-            if (guardarArticulos(articulos)) {
-                window.location.href = 'servicios_producto.html';
-            }
-        });
-
-        document.getElementById('cancelar-articulo').addEventListener('click', () => {
-            window.location.href = 'servicios_producto.html';
-        });
+  async function initialize() {
+    activeNit = window.MiCajaApi.getActiveNit();
+    if (!activeNit) {
+      showMessage('Selecciona una empresa antes de consultar sus artículos.', 'error');
+      return;
     }
 
-    function crearElemento(tag, texto, clase) {
-        const elemento = document.createElement(tag);
-        if (texto !== undefined) {
-            elemento.textContent = texto;
-        }
-        if (clase) {
-            elemento.className = clase;
-        }
-        return elemento;
-    }
+    try {
+      const query = new URLSearchParams();
+      const search = document.getElementById('buscar-articulos');
+      if (search && search.value.trim()) query.set('busqueda', search.value.trim());
+      const suffix = query.toString() ? `?${query.toString()}` : '';
+      const result = await window.MiCajaApi.request(
+        'articulos',
+        `/articulos${suffix}`,
+        { companyNit: activeNit }
+      );
+      articles = Array.isArray(result) ? result.map(normalizeArticle) : [];
 
-    function configurarListado(articulos) {
-        const lista = document.getElementById('lista-articulos');
-        if (!lista) {
-            return;
-        }
-
-        const busqueda = document.getElementById('buscar-articulos');
-        const contador = document.getElementById('contador-articulos');
-        const filtros = {
-            tipo: 'Todos',
-            estado: 'Todos'
-        };
-
-        function renderizar() {
-            const consulta = normalizarTexto(busqueda.value);
-            const visibles = articulos.filter((articulo) => {
-                const coincideConsulta = normalizarTexto(`${articulo.nombre} ${articulo.codigo}`).includes(consulta);
-                const coincideTipo = filtros.tipo === 'Todos' || articulo.tipo === filtros.tipo;
-                const coincideEstado = filtros.estado === 'Todos' || articulo.estado === filtros.estado;
-                return coincideConsulta && coincideTipo && coincideEstado;
+      if (list) {
+        renderList();
+        document.getElementById('buscar-articulos').addEventListener('input', renderList);
+        document.querySelectorAll('[data-tipo-filter], [data-estado-filter]').forEach((button) => {
+          button.addEventListener('click', () => {
+            const group = button.closest('fieldset');
+            group.querySelectorAll('button').forEach((option) => {
+              const active = option === button;
+              option.classList.toggle('activo', active);
+              option.setAttribute('aria-pressed', String(active));
             });
-
-            lista.replaceChildren();
-            visibles.forEach((articulo) => {
-                const tarjeta = crearElemento('article');
-                tarjeta.tabIndex = 0;
-                tarjeta.setAttribute('role', 'link');
-                tarjeta.setAttribute('aria-label', `Ver detalle de ${articulo.nombre}`);
-                tarjeta.dataset.articuloId = articulo.id;
-
-                const informacion = crearElemento('div');
-                const tituloEstado = crearElemento('div');
-                tituloEstado.append(
-                    crearElemento('h4', articulo.nombre),
-                    crearElemento('span', articulo.estado)
-                );
-                tituloEstado.lastElementChild.dataset.status = articulo.estado;
-                informacion.append(
-                    tituloEstado,
-                    crearElemento('p', `${articulo.codigo} · ${articulo.tipo}`)
-                );
-
-                const precio = crearElemento('span', formatearMoneda(articulo.precio));
-                const icono = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-                icono.setAttribute('viewBox', '0 0 24 24');
-                icono.setAttribute('aria-hidden', 'true');
-                const trazo = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-                trazo.setAttribute('d', 'M9.62012 18.25L15.8701 12L9.62012 5.75');
-                trazo.setAttribute('stroke', '#323544');
-                trazo.setAttribute('stroke-width', '1.5');
-                trazo.setAttribute('stroke-linecap', 'round');
-                trazo.setAttribute('stroke-linejoin', 'round');
-                icono.append(trazo);
-                tarjeta.append(informacion, precio, icono);
-                lista.append(tarjeta);
-            });
-
-            if (!visibles.length) {
-                lista.append(crearElemento('p', 'No se encontraron artículos con esos criterios.', 'sin-resultados-articulos'));
-            }
-            contador.textContent = `${visibles.length} ${visibles.length === 1 ? 'registro' : 'registros'}`;
-        }
-
-        function configurarGrupoFiltro(id, atributo, clave) {
-            const grupo = document.getElementById(id);
-            grupo.querySelectorAll('button').forEach((boton) => {
-                boton.addEventListener('click', () => {
-                    filtros[clave] = boton.dataset[atributo];
-                    grupo.querySelectorAll('button').forEach((opcion) => {
-                        const activo = opcion === boton;
-                        opcion.classList.toggle('activo', activo);
-                        opcion.setAttribute('aria-pressed', String(activo));
-                    });
-                    renderizar();
-                });
-            });
-        }
-
-        busqueda.addEventListener('input', renderizar);
-        configurarGrupoFiltro('filtro-tipo-articulo', 'tipoFilter', 'tipo');
-        configurarGrupoFiltro('filtro-estado-articulo', 'estadoFilter', 'estado');
-        lista.addEventListener('click', (evento) => {
-            const tarjeta = evento.target.closest('[data-articulo-id]');
-            if (tarjeta) {
-                window.location.href = `detalle_produc_servi.html?id=${encodeURIComponent(tarjeta.dataset.articuloId)}`;
-            }
+            renderList();
+          });
         });
-        lista.addEventListener('keydown', (evento) => {
-            const tarjeta = evento.target.closest('[data-articulo-id]');
-            if (tarjeta && (evento.key === 'Enter' || evento.key === ' ')) {
-                evento.preventDefault();
-                window.location.href = `detalle_produc_servi.html?id=${encodeURIComponent(tarjeta.dataset.articuloId)}`;
-            }
+        list.addEventListener('click', (event) => {
+          const card = event.target.closest('[data-articulo-id]');
+          if (card) {
+            window.location.href = `detalle_producto_servicio.html?id=${encodeURIComponent(card.dataset.articuloId)}`;
+          }
         });
+        list.addEventListener('keydown', (event) => {
+          const card = event.target.closest('[data-articulo-id]');
+          if (card && (event.key === 'Enter' || event.key === ' ')) {
+            event.preventDefault();
+            window.location.href = `detalle_producto_servicio.html?id=${encodeURIComponent(card.dataset.articuloId)}`;
+          }
+        });
+      }
 
-        renderizar();
+      configureForm();
+      if (editButton) {
+        const id = new URLSearchParams(window.location.search).get('id') || '';
+        const article = articles.find((item) => item.id === id);
+        if (!article) {
+          showMessage('No se encontró el artículo solicitado en el backend.', 'error');
+          editButton.disabled = true;
+          const toggle = document.getElementById('cambiar-estado-articulo');
+          if (toggle) toggle.disabled = true;
+          return;
+        }
+        configureDetail();
+        renderDetail(article);
+      }
+    } catch (error) {
+      showMessage(error.message || 'No se pudieron cargar los artículos.', 'error');
+      if (form) form.querySelector('[type="submit"]').disabled = true;
     }
+  }
 
-    function configurarDetalle(articulos) {
-        const botonEditar = document.getElementById('editar-articulo');
-        if (!botonEditar) {
-            return;
-        }
-
-        const parametros = new URLSearchParams(window.location.search);
-        const id = parametros.get('id') || 'pos-104';
-        const articulo = articulos.find((registro) => registro.id === id);
-        if (!articulo) {
-            mostrarMensaje('No se encontró el artículo solicitado en esta sesión.', 'error');
-            botonEditar.disabled = true;
-            document.getElementById('cambiar-estado-articulo').disabled = true;
-            return;
-        }
-
-        const valores = {
-            'nombre-articulo-detalle': articulo.nombre,
-            'resumen-articulo-detalle': `${articulo.tipo} · ${articulo.estado} · Código: ${articulo.codigo}`,
-            'codigo-articulo-detalle': articulo.codigo,
-            'nombre-articulo-dato': articulo.nombre,
-            'descripcion-articulo-detalle': articulo.descripcion || 'Sin descripción',
-            'tipo-articulo-detalle': articulo.tipo.toUpperCase(),
-            'subcuenta-articulo-detalle': articulo.subcuenta || '—',
-            'estado-articulo-detalle': articulo.estado.toUpperCase(),
-            'costo-articulo-detalle': formatearMoneda(articulo.costo),
-            'precio-articulo-detalle': formatearMoneda(articulo.precio),
-            'aplica-descuento-detalle': articulo.aplicaDescuento ? 'Sí' : 'No',
-            'descuento-articulo-detalle': articulo.aplicaDescuento ? `${articulo.descuento}%` : '—',
-            'total-articulo-detalle': formatearMoneda(articulo.total)
-        };
-
-        Object.entries(valores).forEach(([idElemento, valor]) => {
-            const elemento = document.getElementById(idElemento);
-            if (elemento) {
-                elemento.textContent = valor;
-            }
-        });
-
-        botonEditar.addEventListener('click', () => {
-            window.location.href = `añadir_produc_servi.html?id=${encodeURIComponent(articulo.id)}`;
-        });
-
-        const botonEstado = document.getElementById('cambiar-estado-articulo');
-        botonEstado.textContent = articulo.estado === 'Activo' ? 'Inhabilitar' : 'Activar';
-        botonEstado.addEventListener('click', () => {
-            articulo.estado = articulo.estado === 'Activo' ? 'Inactivo' : 'Activo';
-            if (guardarArticulos(articulos)) {
-                document.getElementById('resumen-articulo-detalle').textContent =
-                    `${articulo.tipo} · ${articulo.estado} · Código: ${articulo.codigo}`;
-                document.getElementById('estado-articulo-detalle').textContent = articulo.estado.toUpperCase();
-                botonEstado.textContent = articulo.estado === 'Activo' ? 'Inhabilitar' : 'Activar';
-            }
-        });
-    }
-
-    const articulos = cargarArticulos();
-    if (articulos) {
-        configurarListado(articulos);
-        configurarFormulario(articulos);
-        configurarDetalle(articulos);
-    }
+  initialize();
 })();

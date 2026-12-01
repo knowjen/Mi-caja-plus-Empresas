@@ -1,4 +1,3 @@
-
 import json
 import urllib.request
 import urllib.error
@@ -7,8 +6,12 @@ URL_AGW_USUARIOS = "http://127.0.0.1:25569/agw/verificar-acceso"
 
 
 def consultar_agw_usuarios(token, modulo="empresas", nit=""):
+    token_limpio = str(token or "").strip()
+    if token_limpio.lower().startswith("bearer "):
+        token_limpio = token_limpio[7:].strip()
+
     cuerpo = json.dumps({
-        "token": token,
+        "token": token_limpio,
         "modulo": modulo,
         "nit": nit
     }).encode("utf-8")
@@ -17,7 +20,8 @@ def consultar_agw_usuarios(token, modulo="empresas", nit=""):
         URL_AGW_USUARIOS,
         data=cuerpo,
         headers={
-            "Content-Type": "application/json; charset=utf-8"
+            "Content-Type": "application/json; charset=utf-8",
+            "Authorization": f"Bearer {token_limpio}",
         },
         method="POST"
     )

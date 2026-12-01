@@ -6,7 +6,7 @@
     <title>Detalle del artículo - MiCaja+</title>
     <link rel="stylesheet" href="componentes/formato.css">
 </head>
-<body class="page-detalle-producto" data-menu="servicios_producto.html">
+<body class="page-detalle-producto" data-menu="servicios_productos.html">
 
     <aside id="menu-lateral"></aside>
 
@@ -32,8 +32,8 @@
 
         <header class="encabezado-pagina">
             <span class="etiqueta-sobre-titulo">DETALLE DEL ARTÍCULO</span>
-            <h2 id="nombre-articulo-detalle">Impresora térmica POS</h2>
-            <p id="resumen-articulo-detalle">Producto · Activo · Código: POS-104</p>
+            <h2 id="nombre-articulo-detalle">Cargando artículo...</h2>
+            <p id="resumen-articulo-detalle"></p>
         </header>
 
         <p id="mensaje-articulos" class="mensaje-formulario" role="status" aria-live="polite" hidden></p>
@@ -48,27 +48,27 @@
             <ul class="cuadricula-campos">
                 <li class="dato-detalle">
                     <span class="etiqueta-dato">CÓDIGO DEL ÍTEM</span>
-                    <span class="valor-dato" id="codigo-articulo-detalle">POS-104</span>
+                    <span class="valor-dato" id="codigo-articulo-detalle">—</span>
                 </li>
                 <li class="dato-detalle">
                     <span class="etiqueta-dato">NOMBRE</span>
-                    <span class="valor-dato" id="nombre-articulo-dato">Impresora térmica POS</span>
+                    <span class="valor-dato" id="nombre-articulo-dato">—</span>
                 </li>
                 <li class="dato-detalle campo-ancho-completo">
                     <span class="etiqueta-dato">DESCRIPCIÓN</span>
-                    <span class="valor-dato" id="descripcion-articulo-detalle">Impresora térmica de 80 mm con conexión USB y Ethernet.</span>
+                    <span class="valor-dato" id="descripcion-articulo-detalle">—</span>
                 </li>
                 <li class="dato-detalle">
                     <span class="etiqueta-dato">TIPO</span>
-                    <span class="valor-dato" id="tipo-articulo-detalle">PRODUCTO</span>
+                    <span class="valor-dato" id="tipo-articulo-detalle">—</span>
                 </li>
                 <li class="dato-detalle">
                     <span class="etiqueta-dato">SUBCUENTA</span>
-                    <span class="valor-dato" id="subcuenta-articulo-detalle">143505</span>
+                    <span class="valor-dato" id="subcuenta-articulo-detalle">—</span>
                 </li>
                 <li class="dato-detalle">
                     <span class="etiqueta-dato">ESTADO</span>
-                    <span class="valor-dato" id="estado-articulo-detalle">ACTIVO</span>
+                    <span class="valor-dato" id="estado-articulo-detalle">—</span>
                 </li>
             </ul>
         </section>
@@ -83,35 +83,36 @@
             <ul class="cuadricula-campos">
                 <li class="dato-detalle">
                     <span class="etiqueta-dato">CUÁNTO COSTÓ</span>
-                    <span class="valor-dato" id="costo-articulo-detalle">$ 495.000</span>
+                    <span class="valor-dato" id="costo-articulo-detalle">—</span>
                 </li>
                 <li class="dato-detalle">
                     <span class="etiqueta-dato">PRECIO DE VENTA</span>
-                    <span class="valor-dato" id="precio-articulo-detalle">$ 680.000</span>
+                    <span class="valor-dato" id="precio-articulo-detalle">—</span>
                 </li>
                 <li class="dato-detalle">
                     <span class="etiqueta-dato">APLICA DESCUENTO</span>
-                    <span class="valor-dato" id="aplica-descuento-detalle">Sí</span>
+                    <span class="valor-dato" id="aplica-descuento-detalle">—</span>
                 </li>
                 <li class="dato-detalle">
                     <span class="etiqueta-dato">DESCUENTO</span>
-                    <span class="valor-dato" id="descuento-articulo-detalle">5%</span>
+                    <span class="valor-dato" id="descuento-articulo-detalle">—</span>
                 </li>
                 <li class="dato-detalle dato-total campo-ancho-completo">
                     <span class="etiqueta-dato">TOTAL</span>
-                    <span class="valor-dato" id="total-articulo-detalle">$ 646.000</span>
+                    <span class="valor-dato" id="total-articulo-detalle">—</span>
                 </li>
             </ul>
         </section>
 
         <!-- Acciones -->
         <footer class="acciones-detalle">
-            <button type="button" id="editar-articulo" class="boton-secundario">Editar</button>
-            <button type="button" id="cambiar-estado-articulo" class="boton-principal">Inhabilitar</button>
+            <button type="button" id="editar-articulo" class="boton-secundario" disabled>Editar</button>
+            <button type="button" id="cambiar-estado-articulo" class="boton-principal" disabled>Inhabilitar</button>
         </footer>
     </main>
 
     <script src="componentes/menu.js"></script>
-    <script src="componentes/funciones.js"></script>
+    <script src="componentes/api.js"></script>
+    <script src="componentes/articulos.js"></script>
 </body>
 </html>

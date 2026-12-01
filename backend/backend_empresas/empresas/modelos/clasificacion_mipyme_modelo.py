@@ -1,9 +1,10 @@
 from datetime import date
 from decimal import Decimal, InvalidOperation
-from empresas.modelos.excepciones_dominio import ExcepcionDominio
+from modelos.excepciones_dominio import ExcepcionDominio
 
 
 class ClasificacionMiPyMEModelo:
+
 
     def __init__(
         self,
@@ -12,7 +13,7 @@ class ClasificacionMiPyMEModelo:
         tamano: str,
         tipo_mipyme: str,
         ingreso_minimo: Decimal | int | float | str,
-        ingreso_maximo: Decimal | int | float | str | None,
+        ingreso_maximo: Decimal | int | float | str,
         fecha_inicializacion: date | str | None = None,
         autorizado_por: str = "sistema"
     ):
@@ -27,10 +28,6 @@ class ClasificacionMiPyMEModelo:
 
         self._validar_consistencia_rangos()
 
-    # ==========================================
-    # PROPIEDADES Y VALIDACIÓN DE INVARIANTES
-    # ==========================================
-
     @property
     def id_clasificacion(self) -> str:
         return self._id_clasificacion
@@ -38,17 +35,10 @@ class ClasificacionMiPyMEModelo:
     @id_clasificacion.setter
     def id_clasificacion(self, valor: str) -> None:
         if not isinstance(valor, str) or not valor.strip():
-            raise ExcepcionDominio(
-                "Debe indicar el código de clasificación."
-            )
-
+            raise ExcepcionDominio("Debe indicar el código de clasificación.")
         codigo_limpio = valor.strip()
-
         if not (1 <= len(codigo_limpio) <= 10):
-            raise ExcepcionDominio(
-                "El código de clasificación debe contener entre 1 y 10 caracteres."
-            )
-
+            raise ExcepcionDominio("la clasificación debe contener entre 1 y 10 caracteres.")
         self._id_clasificacion = codigo_limpio
 
     @property
@@ -58,17 +48,10 @@ class ClasificacionMiPyMEModelo:
     @actividad.setter
     def actividad(self, valor: str) -> None:
         if not isinstance(valor, str) or not valor.strip():
-            raise ExcepcionDominio(
-                "Debe indicar la actividad económica."
-            )
-
+            raise ExcepcionDominio("Debe indicar la actividad económica.")
         actividad_limpia = valor.strip()
-
         if len(actividad_limpia) > 11:
-            raise ExcepcionDominio(
-                "La actividad económica no debe exceder 11 caracteres."
-            )
-
+            raise ExcepcionDominio("La actividad económica debe contener como máximo 11 caracteres.")
         self._actividad = actividad_limpia
 
     @property
@@ -78,17 +61,10 @@ class ClasificacionMiPyMEModelo:
     @tamano.setter
     def tamano(self, valor: str) -> None:
         if not isinstance(valor, str) or not valor.strip():
-            raise ExcepcionDominio(
-                "Debe indicar el tamaño de la empresa."
-            )
-
+            raise ExcepcionDominio("Debe indicar el tamaño de la empresa.")
         tamano_limpio = valor.strip()
-
         if len(tamano_limpio) > 7:
-            raise ExcepcionDominio(
-                "El tamaño no debe exceder 7 caracteres."
-            )
-
+            raise ExcepcionDominio()
         self._tamano = tamano_limpio
 
     @property
@@ -98,17 +74,10 @@ class ClasificacionMiPyMEModelo:
     @tipo_mipyme.setter
     def tipo_mipyme(self, valor: str) -> None:
         if not isinstance(valor, str) or not valor.strip():
-            raise ExcepcionDominio(
-                "Debe especificar el tipo de MiPyME."
-            )
-
+            raise ExcepcionDominio("Debe especificar el tipo de MiPyME.")
         tipo_limpio = valor.strip()
-
         if len(tipo_limpio) > 18:
-            raise ExcepcionDominio(
-                "El tipo de MiPyME no debe exceder 18 caracteres."
-            )
-
+            raise ExcepcionDominio()
         self._tipo_mipyme = tipo_limpio
 
     @property
@@ -116,34 +85,22 @@ class ClasificacionMiPyMEModelo:
         return self._ingreso_minimo
 
     @ingreso_minimo.setter
-    def ingreso_minimo(self, valor) -> None:
-        importe = self._parsear_importe_decimal(valor)
-
-        if importe < Decimal("0.00"):
-            raise ExcepcionDominio(
-                "El ingreso mínimo debe ser igual o superior a cero."
-            )
-
-        self._ingreso_minimo = importe
+    def ingreso_minimo(self, valor: Decimal | int | float | str) -> None:
+        importe_validado = self._parsear_importe_decimal(valor)
+        if importe_validado < Decimal("0.00"):
+            raise ExcepcionDominio("El ingreso mínimo debe ser igual o superior a cero.")
+        self._ingreso_minimo = importe_validado
 
     @property
-    def ingreso_maximo(self) -> Decimal | None:
+    def ingreso_maximo(self) -> Decimal:
         return self._ingreso_maximo
 
     @ingreso_maximo.setter
-    def ingreso_maximo(self, valor) -> None:
-        if valor is None:
-            self._ingreso_maximo = None
-            return
-
-        importe = self._parsear_importe_decimal(valor)
-
-        if importe < Decimal("0.00"):
-            raise ExcepcionDominio(
-                "El ingreso máximo debe ser igual o superior a cero."
-            )
-
-        self._ingreso_maximo = importe
+    def ingreso_maximo(self, valor: Decimal | int | float | str) -> None:
+        importe_validado = self._parsear_importe_decimal(valor)
+        if importe_validado < Decimal("0.00"):
+            raise ExcepcionDominio("El ingreso máximo debe ser igual o superior a cero.")
+        self._ingreso_maximo = importe_validado
 
     @property
     def fecha_inicializacion(self) -> date | None:
@@ -161,25 +118,19 @@ class ClasificacionMiPyMEModelo:
 
         if isinstance(valor, str):
             texto_fecha = valor.strip()
-
             if not texto_fecha:
                 self._fecha_inicializacion = None
                 return
-
             try:
-                self._fecha_inicializacion = date.fromisoformat(
-                    texto_fecha
-                )
+                self._fecha_inicializacion = date.fromisoformat(texto_fecha)
                 return
             except ValueError:
                 raise ExcepcionDominio(
-                    "La fecha de inicialización no es válida. "
-                    "Utilice el formato AAAA-MM-DD."
+                    "La fecha de inicialización no es válida. Utilice el formato AAAA-MM-DD."
                 )
 
         raise ExcepcionDominio(
-            "La fecha de inicialización no es válida. "
-            "Utilice el formato AAAA-MM-DD."
+            "La fecha de inicialización no es válida. Utilice el formato AAAA-MM-DD."
         )
 
     @property
@@ -189,97 +140,40 @@ class ClasificacionMiPyMEModelo:
     @autorizado_por.setter
     def autorizado_por(self, valor: str) -> None:
         if not isinstance(valor, str) or not valor.strip():
-            raise ExcepcionDominio(
-                "Debe indicar quién autorizó la clasificación."
-            )
-
+            raise ExcepcionDominio("Debe indicar quién autorizó la clasificación.")
         autor_limpio = valor.strip()
-
         if len(autor_limpio) > 346:
-            raise ExcepcionDominio(
-                "El campo autorizado por no debe exceder 346 caracteres."
-            )
-
+            raise ExcepcionDominio("El campo autorizado por no debe exceder 346 caracteres.")
         self._autorizado_por = autor_limpio
 
     # ==========================================
-    # MÉTODOS PRIVADOS DE APOYO
+    # MÉTODOS PRIVADOS DE APOYO E INVARIANTES
     # ==========================================
 
     @staticmethod
-    def _parsear_importe_decimal(valor) -> Decimal:
+    def _parsear_importe_decimal(valor: Decimal | int | float | str) -> Decimal:
         if valor is None or isinstance(valor, bool):
-            raise ExcepcionDominio(
-                "El ingreso indicado no es válido. "
-                "Introduzca un valor numérico."
-            )
-
+            raise ExcepcionDominio("El ingreso indicado no es válido. Introduzca un valor numérico.")
         try:
             importe = Decimal(str(valor).strip())
-
-            if not importe.is_finite():
-                raise InvalidOperation
-
-            return importe.quantize(Decimal("0.01"))
-
         except (InvalidOperation, ValueError):
-            raise ExcepcionDominio(
-                "El ingreso indicado no es válido. "
-                "Introduzca un valor numérico."
-            )
+            raise ExcepcionDominio("El ingreso indicado no es válido. Introduzca un valor numérico.")
+
+        if not importe.is_finite():
+            raise ExcepcionDominio("El ingreso indicado no es válido. Introduzca un valor numérico.")
+
+        return importe.quantize(Decimal("0.01"))
 
     def _validar_consistencia_rangos(self) -> None:
-        if (
-            self._ingreso_maximo is not None
-            and self._ingreso_maximo < self._ingreso_minimo
-        ):
-            raise ExcepcionDominio(
-                "El ingreso máximo debe ser igual o superior "
-                "al ingreso mínimo."
-            )
+        if self._ingreso_maximo < self._ingreso_minimo:
+            raise ExcepcionDominio("El ingreso máximo debe ser igual o superior al ingreso mínimo.")
 
-    # ==========================================
-    # COMPORTAMIENTO DEL DOMINIO
-    # ==========================================
+    # COMPORTAMIENTO DE DOMINIO Y SERIALIZACIÓN
 
-    def contiene_intervalo(
-        self,
-        ingreso_minimo: Decimal | int | float | str,
-        ingreso_maximo: Decimal | int | float | str
-    ) -> bool:
-
-        minimo = self._parsear_importe_decimal(ingreso_minimo)
-        maximo = self._parsear_importe_decimal(ingreso_maximo)
-
-        if minimo < Decimal("0.00") or maximo < Decimal("0.00"):
-            raise ExcepcionDominio(
-                "Los ingresos no pueden ser negativos."
-            )
-
-        if minimo > maximo:
-            raise ExcepcionDominio(
-                "El ingreso mínimo no puede superar al ingreso máximo."
-            )
-
-        # Un rango sin límite máximo almacenado no se considera
-        # automáticamente ilimitado.
-        if self._ingreso_maximo is None:
-            return False
-
-        return (
-            minimo >= self._ingreso_minimo
-            and maximo <= self._ingreso_maximo
-        )
-
-    def contiene_ingreso(self, ingreso_anual) -> bool:
-        ingreso = self._parsear_importe_decimal(ingreso_anual)
-
-        if self._ingreso_maximo is None:
-            return False
-
-        return (
-            self._ingreso_minimo <= ingreso <= self._ingreso_maximo
-        )
+    def contiene_ingreso(self, ingreso_anual: Decimal) -> bool:
+        if not isinstance(ingreso_anual, Decimal) or not ingreso_anual.is_finite():
+            raise ExcepcionDominio("El ingreso indicado no es válido. Introduzca un valor numérico.")
+        return self._ingreso_minimo <= ingreso_anual <= self._ingreso_maximo
 
     def convertir_a_diccionario(self) -> dict:
         return {
@@ -289,9 +183,6 @@ class ClasificacionMiPyMEModelo:
             "tipo_mipyme": self._tipo_mipyme,
             "ingreso_min": self._ingreso_minimo,
             "ingreso_max": self._ingreso_maximo,
-            "fecha_inicializacion": (
-                self._fecha_inicializacion.isoformat()
-                if self._fecha_inicializacion else None
-            ),
+            "fecha_inicializacion": self._fecha_inicializacion.isoformat() if self._fecha_inicializacion else None,
             "autorizado_por": self._autorizado_por
         }

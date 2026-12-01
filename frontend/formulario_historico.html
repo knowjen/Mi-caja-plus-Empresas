@@ -180,28 +180,13 @@
         <!-- TARJETA 3: SALDOS INICIALES -->
         <section id="role__tarjetas__formulario_historico__42">
           <h2 style="margin-bottom: 0.25rem;" id="role__titulo-bloque__formulario_historico__43">Saldos iniciales</h2>
-          <p id="role__descripcion-seccion__formulario_historico__44">Adjunta una imagen del balance general o ingresa los totales manualmente.</p>
-
+          <p id="role__descripcion-seccion__formulario_historico__44">
+            Registra cada cuenta del balance con su subcuenta PUC. El total debe cuadrar para consolidar la apertura.
+          </p>
+          <div id="detalles-saldos-iniciales" class="cuadricula-campos"></div>
           <div id="role__malla-formulario__formulario_historico__45">
-            <div id="role__campo-grupo__formulario_historico__46">
-              <label for="total_debitos">TOTAL DÉBITOS (COP)</label>
-              <input type="number" id="total_debitos" name="total_debitos" min="0" step="1" placeholder="Ej. 5000000">
-            </div>
-
-            <div id="role__campo-grupo__formulario_historico__47">
-              <label for="total_creditos">TOTAL CRÉDITOS (COP)</label>
-              <input type="number" id="total_creditos" name="total_creditos" min="0" step="1" placeholder="Ej. 5000000">
-            </div>
-
-            <div id="role__campo-grupo__campo-ancho-completo__formulario_historico__48">
-              <label for="imagen_balance_general">IMAGEN DEL BALANCE GENERAL</label>
-              <label for="imagen_balance_general" id="role__zona-carga-archivo__formulario_historico__49">
-                <span id="texto-imagen-balance">Haz clic aquí para seleccionar una imagen (PNG, JPG o WEBP)</span>
-              </label>
-              <input type="file" id="imagen_balance_general" name="imagen_balance_general" accept="image/png,image/jpeg,image/webp" style="display: none;">
-            </div>
-
-            <small id="mensaje-error-saldos" role="alert" hidden></small>
+            <button type="button" id="agregar-detalle-saldo" class="boton-secundario">+ Agregar línea contable</button>
+            <small id="mensaje-error-saldos" role="alert" aria-live="polite" hidden></small>
           </div>
         </section>
 
@@ -236,6 +221,7 @@
     </main>
   </div>
 
+  <script src="componentes/api.js"></script>
   <script src="componentes/municipios.js"></script>
   <script src="componentes/menu.js"></script>
   <script src="componentes/funciones.js"></script>

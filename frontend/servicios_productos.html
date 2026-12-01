@@ -57,54 +57,16 @@
         <!-- Encabezado del listado -->
         <header class="encabezado-lista">
             <h3>Listado de artículos</h3>
-            <span id="contador-articulos">4 registros</span>
+            <span id="contador-articulos">Cargando...</span>
             <span>Selecciona un artículo para ver el detalle</span>
         </header>
 
         <!-- Listado -->
-        <section id="lista-articulos" class="lista-articulos">
-
-            <article class="tarjeta-blanca tarjeta-articulo" id="articulo-pos-104">
-                <header class="articulo-titulo">
-                    <h4>Impresora térmica POS</h4>
-                    <span class="estado-articulo" data-status="Activo">Activo</span>
-                </header>
-                <p>POS-104 · Producto</p>
-                <span class="articulo-precio">$ 680.000</span>
-                <svg class="articulo-flecha" width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M9.62012 18.25L15.8701 12L9.62012 5.75" stroke="#323544" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            </article>
-            <article class="tarjeta-blanca tarjeta-articulo" id="articulo-lec-220">
-                <header class="articulo-titulo">
-                    <h4>Lector de código de barras</h4>
-                    <span class="estado-articulo" data-status="Activo">Activo</span>
-                </header>
-                <p>LEC-220 · Producto</p>
-                <span class="articulo-precio">$ 315.000</span>
-                <svg class="articulo-flecha" width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M9.62012 18.25L15.8701 12L9.62012 5.75" stroke="#323544" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            </article>
-            <article class="tarjeta-blanca tarjeta-articulo" id="articulo-ser-015">
-                <header class="articulo-titulo">
-                    <h4>Instalación y configuración</h4>
-                    <span class="estado-articulo" data-status="Activo">Activo</span>
-                </header>
-                <p>SER-015 · Servicio</p>
-                <span class="articulo-precio">$ 180.000</span>
-                <svg class="articulo-flecha" width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M9.62012 18.25L15.8701 12L9.62012 5.75" stroke="#323544" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            </article>
-            <article class="tarjeta-blanca tarjeta-articulo" id="articulo-ins-080">
-                <header class="articulo-titulo">
-                    <h4>Rollo térmico 80 mm x 10</h4>
-                    <span class="estado-articulo" data-status="Inactivo">Inactivo</span>
-                </header>
-                <p>INS-080 · Producto</p>
-                <span class="articulo-precio">$ 92.000</span>
-                <svg class="articulo-flecha" width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M9.62012 18.25L15.8701 12L9.62012 5.75" stroke="#323544" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            </article>
-
-        </section>
+        <section id="lista-articulos" class="lista-articulos"></section>
     </main>
 
     <script src="componentes/menu.js"></script>
-    <script src="componentes/funciones.js"></script>
+    <script src="componentes/api.js"></script>
+    <script src="componentes/articulos.js"></script>
 </body>
 </html>
