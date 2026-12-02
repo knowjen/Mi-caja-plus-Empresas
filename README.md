@@ -1,2 +1,2 @@
 # Mi-caja-Empresas
-Modulo empresas movil
+Modulo empresas web
